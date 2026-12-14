@@ -89,11 +89,70 @@ data class HomeMetrics(
 
 private val ACTIVE_JOB_STATUSES = setOf("PENDING", "MATCHED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "WORK_DONE")
 
-// Geocoder admin-area names that differ from the backend's fuel_rates.state keys.
-// This is a name-matching table, not data: prices always come from /fuel-rates.
-private val STATE_ALIASES = mapOf("uttar pradesh" to "up", "nct of delhi" to "delhi", "national capital territory of delhi" to "delhi")
+// Geocoder admin-area names and city fallbacks mapped to fuel_rates.state keys.
+private val STATE_ALIASES = mapOf(
+    "uttar pradesh" to "uttar pradesh",
+    "up" to "uttar pradesh",
+    "nct of delhi" to "delhi",
+    "national capital territory of delhi" to "delhi",
+    "new delhi" to "delhi",
+    "chhatisgarh" to "chhattisgarh",
+    "orissa" to "odisha",
+    "pondicherry" to "puducherry",
+    "jammu and kashmir" to "jammu & kashmir",
+    "andaman and nicobar islands" to "andaman & nicobar",
+)
 
-private fun normState(name: String): String = name.trim().lowercase(Locale.ENGLISH).let { STATE_ALIASES[it] ?: it }
+private val CITY_TO_STATE = mapOf(
+    "mumbai" to "maharashtra",
+    "pune" to "maharashtra",
+    "nagpur" to "maharashtra",
+    "bengaluru" to "karnataka",
+    "bangalore" to "karnataka",
+    "mysuru" to "karnataka",
+    "gurugram" to "haryana",
+    "gurgaon" to "haryana",
+    "faridabad" to "haryana",
+    "panipat" to "haryana",
+    "ambala" to "haryana",
+    "noida" to "uttar pradesh",
+    "greater noida" to "uttar pradesh",
+    "ghaziabad" to "uttar pradesh",
+    "lucknow" to "uttar pradesh",
+    "kanpur" to "uttar pradesh",
+    "agra" to "uttar pradesh",
+    "varanasi" to "uttar pradesh",
+    "jaipur" to "rajasthan",
+    "udaipur" to "rajasthan",
+    "jodhpur" to "rajasthan",
+    "ludhiana" to "punjab",
+    "amritsar" to "punjab",
+    "jalandhar" to "punjab",
+    "patiala" to "punjab",
+    "mohali" to "punjab",
+    "ahmedabad" to "gujarat",
+    "surat" to "gujarat",
+    "vadodara" to "gujarat",
+    "chennai" to "tamil nadu",
+    "coimbatore" to "tamil nadu",
+    "hyderabad" to "telangana",
+    "kolkata" to "west bengal",
+    "patna" to "bihar",
+    "bhopal" to "madhya pradesh",
+    "indore" to "madhya pradesh",
+    "bhubaneswar" to "odisha",
+    "kochi" to "kerala",
+    "thiruvananthapuram" to "kerala",
+    "guwahati" to "assam",
+    "ranchi" to "jharkhand",
+    "raipur" to "chhattisgarh",
+    "dehradun" to "uttarakhand",
+    "shimla" to "himachal pradesh",
+)
+
+private fun normState(name: String): String = name.trim().lowercase(Locale.ENGLISH).let {
+    STATE_ALIASES[it] ?: CITY_TO_STATE[it] ?: it
+}
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -393,13 +452,14 @@ class HomeViewModel @Inject constructor(
                     Geocoder(context, Locale.ENGLISH).getFromLocation(here.lat, here.lng, 1)?.firstOrNull()?.adminArea
                 }.getOrNull()
             }
-            // Use only real /fuel-rates rows. Prefer the reverse-geocoded state;
-            // if geocoding fails, try the selected city only when it names a state
-            // (e.g. Punjab), never infer a price from an unrelated city name.
+            // Use real /fuel-rates rows (auto-refreshed live when backend rows are stale/seed).
+            // Prefer the reverse-geocoded state; if geocoding fails, match selected city/state.
             val rates = runCatching { homeRepository.fuelRates() }.getOrNull().orEmpty()
             val selected = locationProvider.selectedCityName.trim()
-            val stateNames = listOfNotNull(adminArea?.trim()?.takeIf { it.isNotBlank() },
-                selected.takeIf { candidate -> rates.any { normState(it.state) == normState(candidate) } })
+            val stateNames = listOfNotNull(
+                adminArea?.trim()?.takeIf { it.isNotBlank() },
+                selected.takeIf { candidate -> rates.any { normState(it.state) == normState(candidate) } },
+            )
             val price = stateNames.asSequence()
                 .flatMap { name -> rates.asSequence().filter { normState(it.state) == normState(name) } }
                 .firstOrNull()

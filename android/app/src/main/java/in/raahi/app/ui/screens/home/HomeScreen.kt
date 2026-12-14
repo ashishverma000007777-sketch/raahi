@@ -13,11 +13,15 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -27,7 +31,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.DonutLarge
+import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.LocationOff
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.SmartToy
 
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -92,6 +103,8 @@ import `in`.raahi.app.ui.theme.*
 @Composable
 fun HomeScreen(
     onRequestHelp: () -> Unit,
+    onRequestHelpCategory: (String) -> Unit = { onRequestHelp() },
+    onOpenAssistance: () -> Unit = onRequestHelp,
     onNearbyMechanics: () -> Unit,
     onMyJobs: () -> Unit,
     onSos: () -> Unit,
@@ -128,14 +141,16 @@ fun HomeScreen(
     val incomingRequest by viewModel.incomingRequest.collectAsState()
 
     val context = LocalContext.current
-    var showDrivingConfirmation by remember { mutableStateOf(false) }
     var hasLocationPerm by remember { mutableStateOf(hasLocationPermission(context)) }
     var isDrivingConfirmed by remember {
         mutableStateOf(
-            `in`.raahi.app.data.DrivingTrackingService.isConfirmedDriving &&
+            `in`.raahi.app.data.DrivingTrackingService.isConfirmedDriving ||
                 context.getSharedPreferences("raahi_driving_tracking", Context.MODE_PRIVATE)
                     .getBoolean("is_driving_confirmed", false)
         )
+    }
+    var trackedTripKm by remember {
+        mutableStateOf(`in`.raahi.app.data.DrivingTrackingService.getActiveTripKm(context))
     }
 
     val locationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -145,10 +160,9 @@ fun HomeScreen(
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         hasLocationPerm = granted
         if (granted) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                    .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_START)
+            `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                context = context,
+                action = `in`.raahi.app.data.DrivingTrackingService.ACTION_START,
             )
         }
     }
@@ -156,32 +170,26 @@ fun HomeScreen(
     fun syncDrivingTrackingState() {
         hasLocationPerm = hasLocationPermission(context)
         val prefs = context.getSharedPreferences("raahi_driving_tracking", Context.MODE_PRIVATE)
-        isDrivingConfirmed = `in`.raahi.app.data.DrivingTrackingService.isConfirmedDriving &&
-            prefs.getBoolean("is_driving_confirmed", false)
+        isDrivingConfirmed = hasLocationPerm && (
+            `in`.raahi.app.data.DrivingTrackingService.isConfirmedDriving ||
+                prefs.getBoolean("is_driving_confirmed", false)
+            )
+        trackedTripKm = if (isDrivingConfirmed) {
+            `in`.raahi.app.data.DrivingTrackingService.getActiveTripKm(context)
+        } else {
+            0.0
+        }
     }
 
     LaunchedEffect(Unit) {
         syncDrivingTrackingState()
     }
 
-    // A driving-alert notification can launch or bring Raahi back to the foreground.
-    // Consume the intent extra once so rotation/recomposition does not reopen the dialog.
-    LaunchedEffect(context) {
-        val activity = context as? android.app.Activity
-        if (activity?.intent?.getBooleanExtra("show_driving_confirmation", false) == true) {
-            showDrivingConfirmation = true
-            activity.intent.removeExtra("show_driving_confirmation")
-        }
-    }
-
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
-                    `in`.raahi.app.data.DrivingTrackingService.EVENT_DRIVING_DETECTED -> {
-                        showDrivingConfirmation = true
-                        syncDrivingTrackingState()
-                    }
+                    `in`.raahi.app.data.DrivingTrackingService.EVENT_DRIVING_DETECTED,
                     `in`.raahi.app.data.DrivingTrackingService.EVENT_STATUS_CHANGED,
                     `in`.raahi.app.data.DrivingTrackingService.EVENT_DISTANCE_UPDATED -> {
                         syncDrivingTrackingState()
@@ -205,105 +213,6 @@ fun HomeScreen(
         }
     }
 
-    if (showDrivingConfirmation) {
-        val isDark = RaahiIsDark
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = {
-                showDrivingConfirmation = false
-                context.startService(
-                    Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                        .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_DECLINE)
-                )
-            }
-        ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = RaahiBg2,
-                border = BorderStroke(1.dp, RaahiBorderSoft),
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .background(if (isDark) Color(0xFF222629) else Color(0xFFEDF0F2), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DirectionsCar,
-                            contentDescription = null,
-                            tint = RaahiText,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        text = "Are you driving?",
-                        color = RaahiText,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = RaahiDisplayFont
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Raahi detected possible driving activity. Confirming starts accurate GPS trip tracking and updates your odometer automatically.",
-                        color = RaahiTextDim,
-                        fontSize = 13.5.sp,
-                        lineHeight = 20.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(Modifier.height(24.dp))
-                    Button(
-                        onClick = {
-                            showDrivingConfirmation = false
-                            context.startService(
-                                Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                                    .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_CONFIRM)
-                            )
-                            isDrivingConfirmed = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = RaahiPrimaryButton),
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Text(
-                            text = "Yes, I am driving",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(
-                        onClick = {
-                            showDrivingConfirmation = false
-                            context.startService(
-                                Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                                    .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_DECLINE)
-                            )
-                        }
-                    ) {
-                        Text(
-                            text = "No, not now",
-                            color = RaahiTextDim,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-    }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -313,10 +222,9 @@ fun HomeScreen(
                 viewModel.refreshMetrics(hasLocationPermission(context))
                 viewModel.refreshHelperStatus()
                 if (hasLocationPermission(context)) {
-                    ContextCompat.startForegroundService(
-                        context,
-                        Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                            .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_START)
+                    `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                        context = context,
+                        action = `in`.raahi.app.data.DrivingTrackingService.ACTION_START,
                     )
                 }
             }
@@ -329,108 +237,110 @@ fun HomeScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    when (val s = state) {
-                        is HomeUiState.Loading -> LoadingState()
-                        is HomeUiState.Error -> HomeContent(
-                            user = null, activeJob = null, activeTrip = null, vehicle = null, carHealth = null,
-                            offlineError = s.message, onRetry = viewModel::load,
-                            selectedCity = selectedCity, onSelectCity = viewModel::selectCity, onUseCurrentLocation = viewModel::useCurrentLocation,
-                            onRequestHelp = onRequestHelp, onNearbyMechanics = onNearbyMechanics, onMyJobs = onMyJobs,
-                            onSos = onSos, onOpenActiveJob = onOpenActiveJob, onHelperDashboard = onHelperDashboard,
-                            onBecomeHelper = onBecomeHelper, onAiMechanic = onAiMechanic, onCarHealth = onCarHealth,
-                            onSetupVehicle = onSetupVehicle, onOpenDaily = onOpenDaily,
-                            onPlanTrip = onPlanTrip, onOpenActiveTrip = onOpenActiveTrip, onTripHistory = onTripHistory,
-                            metrics = metrics, onOpenNotifications = onOpenNotifications, onOpenWallet = onOpenWallet, onAddFuel = onAddFuel,
-                            onFuelRates = onFuelRates, onShop = onShop,
-                            helperStatus = helperStatus, helperBusy = helperBusy, helperError = helperError,
-                            onToggleHelperOnline = { online -> viewModel.setHelperOnline(online, hasLocationPermission(context)) },
-                            onRefreshHelperStatus = viewModel::refreshHelperStatus,
-                            onProfile = { onNavigateTab(RaahiTab.PROFILE) },
-                            hasLocationPermission = hasLocationPerm,
-                            isDrivingConfirmed = isDrivingConfirmed,
-                            onStartDrive = {
-                                context.startService(
-                                    Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                                        .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_CONFIRM)
+            FuturisticHudBackdrop()
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (val s = state) {
+                    is HomeUiState.Loading -> LoadingState()
+                    is HomeUiState.Error -> HomeContent(
+                        user = null, activeJob = null, activeTrip = null, vehicle = null, carHealth = null,
+                        offlineError = s.message, onRetry = viewModel::load,
+                        selectedCity = selectedCity, onSelectCity = viewModel::selectCity, onUseCurrentLocation = viewModel::useCurrentLocation,
+                        onRequestHelp = onRequestHelp, onRequestHelpCategory = onRequestHelpCategory, onOpenAssistance = onOpenAssistance,
+                        onNearbyMechanics = onNearbyMechanics, onMyJobs = onMyJobs,
+                        onSos = onSos, onOpenActiveJob = onOpenActiveJob, onHelperDashboard = onHelperDashboard,
+                        onBecomeHelper = onBecomeHelper, onAiMechanic = onAiMechanic, onCarHealth = onCarHealth,
+                        onSetupVehicle = onSetupVehicle, onOpenDaily = onOpenDaily,
+                        onPlanTrip = onPlanTrip, onOpenActiveTrip = onOpenActiveTrip, onTripHistory = onTripHistory,
+                        metrics = metrics, onOpenNotifications = onOpenNotifications, onOpenWallet = onOpenWallet, onAddFuel = onAddFuel,
+                        onFuelRates = onFuelRates, onShop = onShop,
+                        helperStatus = helperStatus, helperBusy = helperBusy, helperError = helperError,
+                        onToggleHelperOnline = { online -> viewModel.setHelperOnline(online, hasLocationPermission(context)) },
+                        onRefreshHelperStatus = viewModel::refreshHelperStatus,
+                        onProfile = { onNavigateTab(RaahiTab.PROFILE) },
+                        hasLocationPermission = hasLocationPerm,
+                        isDrivingConfirmed = isDrivingConfirmed,
+                        trackedTripKm = trackedTripKm,
+                        onStartDrive = {
+                            `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                                context = context,
+                                action = `in`.raahi.app.data.DrivingTrackingService.ACTION_CONFIRM,
+                            )
+                            isDrivingConfirmed = true
+                        },
+                        onStopDrive = {
+                            `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                                context = context,
+                                action = `in`.raahi.app.data.DrivingTrackingService.ACTION_STOP,
+                            )
+                            isDrivingConfirmed = false
+                            trackedTripKm = 0.0
+                        },
+                        onRequestLocationPermission = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
-                                isDrivingConfirmed = true
-                            },
-                            onStopDrive = {
-                                context.startService(
-                                    Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                                        .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_STOP)
+                            )
+                        },
+                    )
+                    is HomeUiState.Loaded -> HomeContent(
+                        user = s.user, activeJob = s.activeJob, activeTrip = s.activeTrip,
+                        activeIntercityTrip = s.activeIntercityTrip,
+                        vehicle = s.vehicle, carHealth = s.carHealth,
+                        offlineError = s.offlineError, onRetry = viewModel::load,
+                        selectedCity = selectedCity, onSelectCity = viewModel::selectCity, onUseCurrentLocation = viewModel::useCurrentLocation,
+                        onSearchIntercityTrips = onSearchIntercityTrips,
+                        onCreateIntercityTrip = onCreateIntercityTrip,
+                        onAgentIntercityDashboard = onAgentIntercityDashboard,
+                        onDriverIntercityTrips = onDriverIntercityTrips,
+                        onOpenActiveIntercityTrip = onOpenActiveIntercityTrip,
+                        onOpenIntercityMarketplace = onOpenIntercityMarketplace,
+                        onRequestHelp = onRequestHelp, onRequestHelpCategory = onRequestHelpCategory, onOpenAssistance = onOpenAssistance,
+                        onNearbyMechanics = onNearbyMechanics, onMyJobs = onMyJobs,
+                        onSos = onSos, onOpenActiveJob = onOpenActiveJob, onHelperDashboard = onHelperDashboard,
+                        onBecomeHelper = onBecomeHelper, onAiMechanic = onAiMechanic, onCarHealth = onCarHealth,
+                        onSetupVehicle = onSetupVehicle, onOpenDaily = onOpenDaily,
+                        onPlanTrip = onPlanTrip, onOpenActiveTrip = onOpenActiveTrip, onTripHistory = onTripHistory,
+                        metrics = metrics, onOpenNotifications = onOpenNotifications, onOpenWallet = onOpenWallet, onAddFuel = onAddFuel,
+                        onFuelRates = onFuelRates, onShop = onShop,
+                        helperStatus = helperStatus, helperBusy = helperBusy, helperError = helperError,
+                        onToggleHelperOnline = { online -> viewModel.setHelperOnline(online, hasLocationPermission(context)) },
+                        onRefreshHelperStatus = viewModel::refreshHelperStatus,
+                        onProfile = { onNavigateTab(RaahiTab.PROFILE) },
+                        hasLocationPermission = hasLocationPerm,
+                        isDrivingConfirmed = isDrivingConfirmed,
+                        trackedTripKm = trackedTripKm,
+                        onStartDrive = {
+                            `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                                context = context,
+                                action = `in`.raahi.app.data.DrivingTrackingService.ACTION_CONFIRM,
+                            )
+                            isDrivingConfirmed = true
+                        },
+                        onStopDrive = {
+                            `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                                context = context,
+                                action = `in`.raahi.app.data.DrivingTrackingService.ACTION_STOP,
+                            )
+                            isDrivingConfirmed = false
+                            trackedTripKm = 0.0
+                        },
+                        onRequestLocationPermission = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
-                                isDrivingConfirmed = false
-                            },
-                            onRequestLocationPermission = {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            },
-                        )
-                        is HomeUiState.Loaded -> HomeContent(
-                            user = s.user, activeJob = s.activeJob, activeTrip = s.activeTrip,
-                            activeIntercityTrip = s.activeIntercityTrip,
-                            vehicle = s.vehicle, carHealth = s.carHealth,
-                            offlineError = s.offlineError, onRetry = viewModel::load,
-                            selectedCity = selectedCity, onSelectCity = viewModel::selectCity, onUseCurrentLocation = viewModel::useCurrentLocation,
-                            onSearchIntercityTrips = onSearchIntercityTrips,
-                            onCreateIntercityTrip = onCreateIntercityTrip,
-                            onAgentIntercityDashboard = onAgentIntercityDashboard,
-                            onDriverIntercityTrips = onDriverIntercityTrips,
-                            onOpenActiveIntercityTrip = onOpenActiveIntercityTrip,
-                            onOpenIntercityMarketplace = onOpenIntercityMarketplace,
-                            onRequestHelp = onRequestHelp, onNearbyMechanics = onNearbyMechanics, onMyJobs = onMyJobs,
-                            onSos = onSos, onOpenActiveJob = onOpenActiveJob, onHelperDashboard = onHelperDashboard,
-                            onBecomeHelper = onBecomeHelper, onAiMechanic = onAiMechanic, onCarHealth = onCarHealth,
-                            onSetupVehicle = onSetupVehicle, onOpenDaily = onOpenDaily,
-                            onPlanTrip = onPlanTrip, onOpenActiveTrip = onOpenActiveTrip, onTripHistory = onTripHistory,
-                            metrics = metrics, onOpenNotifications = onOpenNotifications, onOpenWallet = onOpenWallet, onAddFuel = onAddFuel,
-                            onFuelRates = onFuelRates, onShop = onShop,
-                            helperStatus = helperStatus, helperBusy = helperBusy, helperError = helperError,
-                            onToggleHelperOnline = { online -> viewModel.setHelperOnline(online, hasLocationPermission(context)) },
-                            onRefreshHelperStatus = viewModel::refreshHelperStatus,
-                            onProfile = { onNavigateTab(RaahiTab.PROFILE) },
-                            hasLocationPermission = hasLocationPerm,
-                            isDrivingConfirmed = isDrivingConfirmed,
-                            onStartDrive = {
-                                context.startService(
-                                    Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                                        .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_CONFIRM)
-                                )
-                                isDrivingConfirmed = true
-                            },
-                            onStopDrive = {
-                                context.startService(
-                                    Intent(context, `in`.raahi.app.data.DrivingTrackingService::class.java)
-                                        .setAction(`in`.raahi.app.data.DrivingTrackingService.ACTION_STOP)
-                                )
-                                isDrivingConfirmed = false
-                            },
-                            onRequestLocationPermission = {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            },
-                        )
-
-                    }
+                            )
+                        },
+                    )
                 }
-                RaahiBottomNavBar(current = RaahiTab.HOME, onSelect = onNavigateTab)
             }
-            RaahiFloatingSosButton(
-                onSos = onSos,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 18.dp, bottom = 86.dp)
+            RaahiBottomNavBar(
+                current = RaahiTab.HOME,
+                onSelect = onNavigateTab,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }
@@ -692,7 +602,12 @@ private fun HomeContent(
     onDriverIntercityTrips: () -> Unit = {},
     onOpenActiveIntercityTrip: (String) -> Unit = {},
     onOpenIntercityMarketplace: () -> Unit = {},
-    onRequestHelp: () -> Unit, onNearbyMechanics: () -> Unit, onMyJobs: () -> Unit, onSos: () -> Unit,
+    onRequestHelp: () -> Unit,
+    onRequestHelpCategory: (String) -> Unit = { onRequestHelp() },
+    onOpenAssistance: () -> Unit = onRequestHelp,
+    onNearbyMechanics: () -> Unit,
+    onMyJobs: () -> Unit,
+    onSos: () -> Unit,
     onOpenActiveJob: (JobDto) -> Unit, onHelperDashboard: () -> Unit, onBecomeHelper: () -> Unit,
     onAiMechanic: () -> Unit, onCarHealth: () -> Unit, onSetupVehicle: () -> Unit,
     onOpenDaily: (String) -> Unit, onProfile: () -> Unit,
@@ -704,6 +619,7 @@ private fun HomeContent(
     onToggleHelperOnline: (Boolean) -> Unit = {}, onRefreshHelperStatus: () -> Unit = {},
     hasLocationPermission: Boolean = true,
     isDrivingConfirmed: Boolean = false,
+    trackedTripKm: Double = 0.0,
     onStartDrive: () -> Unit = {},
     onStopDrive: () -> Unit = {},
     onRequestLocationPermission: () -> Unit = {},
@@ -722,55 +638,135 @@ private fun HomeContent(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Top Header Block - seamlessly blended with background (no solid black block)
-        Surface(
-            color = RaahiBg,
-            modifier = Modifier.fillMaxWidth()
+        // Minimalist Asymmetric Cockpit Command Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-            ) {
-                // Top Header Row
-                HeaderRow(
-                    user = user,
-                    selectedCity = selectedCity,
-                    onLocationClick = { showLocationDialog = true },
-                    onProfile = onProfile,
-                    unread = unreadCount(metrics.summary),
-                    onBell = onOpenNotifications,
-                    onWallet = onOpenWallet,
-                )
-
-                // 1. Live Updates Ticker as a proper floating-style container
-                val tickerItems = tickerItems(vehicle, carHealth, metrics)
-                if (tickerItems.isNotEmpty()) {
-                    Ticker(
-                        items = tickerItems,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
-                }
-            }
+            HeaderRow(
+                user = user,
+                selectedCity = selectedCity,
+                onLocationClick = { showLocationDialog = true },
+                onProfile = onProfile,
+                unread = unreadCount(metrics.summary),
+                onBell = onOpenNotifications,
+                onWallet = onOpenWallet,
+            )
         }
 
-        // Scrollable Body Content
+        // Scrollable Decluttered Midnight Cockpit
         Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
-                .padding(bottom = 136.dp)
+                .padding(bottom = 16.dp)
         ) {
+            Spacer(Modifier.height(6.dp))
+
+            HomeGreetingLocationHeader(
+                user = user,
+                mechanics = metrics.mechanics,
+                onHelpersClick = onNearbyMechanics,
+            )
+
             Spacer(Modifier.height(14.dp))
 
-            // 2. Automotive Greeting Section
-            AutomotiveHeroSection(user)
+            val liveTickerItems = tickerItems(vehicle, carHealth, metrics)
+            if (liveTickerItems.isNotEmpty()) {
+                Ticker(
+                    items = liveTickerItems,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onClick = onFuelRates,
+                )
+                Spacer(Modifier.height(14.dp))
+            }
+
+            if (offlineError != null) {
+                OfflineStatusBanner(
+                    message = offlineError,
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
+            if (activeJob != null) {
+                ActiveJobBanner(activeJob, onClick = { onOpenActiveJob(activeJob) })
+                Spacer(Modifier.height(12.dp))
+            }
+
+            if (activeIntercityTrip != null) {
+                ActiveIntercityTripBanner(
+                    trip = activeIntercityTrip,
+                    onClick = { onOpenActiveIntercityTrip(activeIntercityTrip.id) },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
+            // 1. Clean Garage Card (Zero overlapping badges)
+            VehicleHeroCard(vehicle, carHealth, onSetupVehicle, onCarHealth)
+
+            Spacer(Modifier.height(16.dp))
+
+            // 2. Clear Primary Action + 2 Secondary Decks
+            BentoDispatchGrid(
+                mechanics = metrics.mechanics,
+                onOpenAssistance = onOpenAssistance,
+                onOpenIntercityMarketplace = onOpenIntercityMarketplace,
+                onAiMechanic = onAiMechanic,
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            // 3. Clean 4-Tile Quick Services
+            BentoQuickServicesStrip(
+                onOpenAssistance = onOpenAssistance,
+                onSelectCategory = onRequestHelpCategory,
+                onNearbyMechanics = onNearbyMechanics,
+                onCarHealth = onCarHealth,
+                onAddFuel = onAddFuel,
+                onMyJobs = onMyJobs,
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            // 4. Trip Planner & Emergency SOS
+            BentoPlannerAndSosRow(
+                activeTrip = activeTrip,
+                onPlanTrip = onPlanTrip,
+                onOpenActiveTrip = onOpenActiveTrip,
+                onSos = onSos,
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            // 5. Weekly Activity Snapshot
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                Text(
+                    text = "This Week",
+                    color = RaahiTextDim,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            WeekStrip(metrics = metrics, onAddFuel = onAddFuel, modifier = Modifier.padding(horizontal = 16.dp))
+
             Spacer(Modifier.height(14.dp))
 
-            // 3. Role-Based Marketplace Dashboard (Owner, Travel Agent, or Driver)
+            DriveTrackingCard(
+                hasLocationPermission = hasLocationPermission,
+                isDrivingConfirmed = isDrivingConfirmed,
+                trackedTripKm = trackedTripKm,
+                onStartDrive = onStartDrive,
+                onStopDrive = onStopDrive,
+                onRequestLocationPermission = onRequestLocationPermission,
+            )
+
+            Spacer(Modifier.height(14.dp))
+
             RoleBasedMarketplaceDashboard(
                 user = user,
                 vehicle = vehicle,
@@ -783,64 +779,9 @@ private fun HomeContent(
                 onOpenActiveTrip = onOpenActiveIntercityTrip,
                 onTripHistory = onTripHistory,
             )
-            Spacer(Modifier.height(14.dp))
 
-            // 4. Roadside & Assistance (2 dominant cards: Request Help & Find Mechanic, plus 4 utility chips)
-            RoadsideServicesSection(
-                onRequestHelp = onRequestHelp,
-                onFindMechanic = onNearbyMechanics,
-                onMyJobs = onMyJobs,
-                onSos = onSos,
-                onFuelRates = onFuelRates,
-                onShop = onShop,
-            )
-            Spacer(Modifier.height(14.dp))
-
-            // 5. Dynamic Drive Tracking Card (Refined Auto Drive Detection status surface)
-            DriveTrackingCard(
-                hasLocationPermission = hasLocationPermission,
-                isDrivingConfirmed = isDrivingConfirmed,
-                onStopDrive = onStopDrive,
-                onRequestLocationPermission = onRequestLocationPermission,
-            )
-            Spacer(Modifier.height(14.dp))
-
-            // Contextual alerts & banners
-            if (offlineError != null) {
-                OfflineStatusBanner(
-                    message = offlineError,
-                    onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-
-            if (activeJob != null) {
-                ActiveJobBanner(activeJob, onClick = { onOpenActiveJob(activeJob) })
-                Spacer(Modifier.height(10.dp))
-            }
-
-            if (activeIntercityTrip != null) {
-                ActiveIntercityTripBanner(
-                    trip = activeIntercityTrip,
-                    onClick = { onOpenActiveIntercityTrip(activeIntercityTrip.id) },
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-
-            // 6. Compact Vehicle Summary (License plate badge + inline spec bar + garage action)
-            VehicleHeroCard(vehicle, carHealth, onSetupVehicle, onCarHealth)
-            Spacer(Modifier.height(14.dp))
-
-            // 8. Plan Trip Card
-            PlanTripCard(
-                activeTrip = activeTrip,
-                onPlanTrip = onPlanTrip,
-                onOpenActiveTrip = onOpenActiveTrip
-            )
-
-            Spacer(Modifier.height(14.dp))
             if (user?.role == "HELPER" || user?.role == "MECHANIC") {
+                Spacer(Modifier.height(14.dp))
                 HelperApplicationStatusCard(
                     status = helperStatus, busy = helperBusy, error = helperError,
                     onToggle = onToggleHelperOnline, onRetry = onRefreshHelperStatus,
@@ -848,15 +789,561 @@ private fun HomeContent(
                 )
             }
 
-            // 9. This week
             Spacer(Modifier.height(18.dp))
-            Box(Modifier.padding(horizontal = 18.dp)) { SectionLabel("This week") }
-            WeekStrip(metrics = metrics, onAddFuel = onAddFuel, modifier = Modifier.padding(horizontal = 18.dp))
-
-            // 10. More Section
-            Spacer(Modifier.height(18.dp))
-            Box(Modifier.padding(horizontal = 18.dp)) { SectionLabel("More") }
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                Text(
+                    text = "More Tools",
+                    color = RaahiTextDim,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             DailyRow(onOpenDaily)
+
+            RaahiBottomDockSpacer()
+        }
+    }
+}
+
+@Composable
+private fun HomeGreetingLocationHeader(
+    user: UserDto?,
+    mechanics: NearbyMechanics,
+    onHelpersClick: () -> Unit,
+) {
+    val isDark = RaahiIsDark
+    val firstName = user?.name?.trim()?.takeIf { it.isNotBlank() }?.split("\\s+".toRegex())?.firstOrNull()?.takeIf { it.isNotBlank() }
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val radarText = when (mechanics) {
+        is NearbyMechanics.Found -> {
+            val count = if (mechanics.available > 0) mechanics.available else mechanics.total
+            if (count > 0) "$count helpers live" else "Radar ready"
+        }
+        NearbyMechanics.Loading -> "Scanning..."
+        NearbyMechanics.NoPermission -> "Enable GPS"
+        else -> "24/7 Active"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (firstName != null) "Hey, $firstName" else "Welcome back",
+                color = RaahiText,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = RaahiDisplayFont,
+                lineHeight = 29.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Your roadside & trip cockpit",
+                color = RaahiTextDim,
+                fontSize = 13.sp,
+            )
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        Surface(
+            modifier = Modifier.clickable(onClick = onHelpersClick),
+            shape = RoundedCornerShape(50),
+            color = if (isDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
+            border = BorderStroke(1.dp, cyanAccent.copy(alpha = 0.45f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(cyanAccent),
+                )
+                Text(
+                    text = radarText,
+                    color = cyanAccent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoDispatchGrid(
+    mechanics: NearbyMechanics,
+    onOpenAssistance: () -> Unit,
+    onOpenIntercityMarketplace: () -> Unit,
+    onAiMechanic: () -> Unit,
+) {
+    val isDark = RaahiIsDark
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val etaBadge = when (mechanics) {
+        is NearbyMechanics.Found -> if (mechanics.available > 0) "~15 MIN ETA" else "24/7 ACTIVE"
+        else -> "INSTANT"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // FULL-WIDTH PRIMARY HERO: Clean Hyper-Cobalt Roadside Help Card (Easy to read, zero cramming)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(12.dp, RoundedCornerShape(22.dp), spotColor = Color(0xFF2563EB).copy(alpha = 0.35f))
+                .clickable(onClick = onOpenAssistance),
+            shape = RoundedCornerShape(22.dp),
+            color = Color.Transparent,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF2563EB), Color(0xFF0EA5E9))
+                        )
+                    )
+                    .padding(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x29FFFFFF)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Build,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0x26FFFFFF),
+                            ) {
+                                Text(
+                                    text = etaBadge,
+                                    color = Color.White,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color.White,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text(
+                                    text = "Get Help",
+                                    color = Color(0xFF0F172A),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = Color(0xFF0F172A),
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "Need Roadside Assistance?",
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = RaahiDisplayFont,
+                        )
+                        Text(
+                            text = "Flat tyre, dead battery, fuel delivery or flatbed towing",
+                            color = Color(0xE6FFFFFF),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        // BALANCED 2-COLUMN SECONDARY ROW: Highway Rides & AI Mechanic
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(onClick = onOpenIntercityMarketplace),
+                shape = RoundedCornerShape(18.dp),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
+                shadowElevation = if (isDark) 4.dp else 1.5.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(cyanAccent.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DirectionsCar,
+                                contentDescription = null,
+                                tint = cyanAccent,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = RaahiTextFaint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Highway Rides",
+                            color = RaahiText,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = RaahiDisplayFont,
+                        )
+                        Text(
+                            text = "Intercity & drivers",
+                            color = RaahiTextDim,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(onClick = onAiMechanic),
+                shape = RoundedCornerShape(18.dp),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
+                shadowElevation = if (isDark) 4.dp else 1.5.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(RaahiHudViolet.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = RaahiHudViolet,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = RaahiHudViolet.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = "AI",
+                                color = RaahiHudViolet,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "AI Mechanic",
+                            color = RaahiText,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = RaahiDisplayFont,
+                        )
+                        Text(
+                            text = "Instant fault scan",
+                            color = RaahiTextDim,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class BentoQuickPod(
+    val label: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun BentoQuickServicesStrip(
+    onOpenAssistance: () -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onNearbyMechanics: () -> Unit,
+    onCarHealth: () -> Unit,
+    onAddFuel: () -> Unit,
+    onMyJobs: () -> Unit,
+) {
+    val isDark = RaahiIsDark
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val items = listOf(
+        BentoQuickPod("Flat Tyre", Icons.Outlined.DonutLarge, primaryAccent) { onSelectCategory("puncture") },
+        BentoQuickPod("Jumpstart", Icons.Outlined.BatteryChargingFull, RaahiPlasmaCoral) { onSelectCategory("battery") },
+        BentoQuickPod("Fuel Drop", Icons.Outlined.LocalGasStation, cyanAccent) { onSelectCategory("fuel") },
+        BentoQuickPod("Towing", Icons.Outlined.LocalShipping, RaahiHudViolet) { onSelectCategory("towing") },
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Quick Help",
+                color = RaahiTextDim,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "All services →",
+                color = primaryAccent,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable(onClick = onOpenAssistance),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items.forEach { pod ->
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = pod.onClick),
+                    shape = RoundedCornerShape(16.dp),
+                    color = RaahiGlass,
+                    border = BorderStroke(1.dp, RaahiBorder),
+                    shadowElevation = if (isDark) 3.dp else 1.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(pod.accent.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(pod.icon, contentDescription = pod.label, tint = pod.accent, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = pod.label,
+                            color = RaahiText,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoPlannerAndSosRow(
+    activeTrip: `in`.raahi.app.network.TripDto?,
+    onPlanTrip: () -> Unit,
+    onOpenActiveTrip: (String) -> Unit,
+    onSos: () -> Unit,
+) {
+    val isDark = RaahiIsDark
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            modifier = Modifier
+                .weight(1.65f)
+                .fillMaxHeight()
+                .clickable {
+                    if (activeTrip != null) onOpenActiveTrip(activeTrip.id) else onPlanTrip()
+                },
+            shape = RoundedCornerShape(18.dp),
+            color = RaahiGlass,
+            border = BorderStroke(1.dp, RaahiBorder),
+            shadowElevation = if (isDark) 4.dp else 1.5.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(cyanAccent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (activeTrip != null) Icons.Filled.Navigation else Icons.Outlined.Map,
+                        contentDescription = null,
+                        tint = cyanAccent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (activeTrip != null) "Resume Drive" else "Trip Planner",
+                        color = RaahiText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = RaahiDisplayFont,
+                    )
+                    Text(
+                        text = if (activeTrip != null) "Open live route" else "Stops, tolls & fuel",
+                        color = RaahiTextDim,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clickable(onClick = onSos),
+            shape = RoundedCornerShape(18.dp),
+            color = if (isDark) Color(0xFF280C15) else Color(0xFFFFE4EA),
+            border = BorderStroke(1.dp, RaahiSosDanger.copy(alpha = 0.55f)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(RaahiSosDanger),
+                    )
+                    Text(
+                        text = "SOS",
+                        color = if (isDark) Color.White else RaahiSosDanger,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = RaahiDisplayFont,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Emergency",
+                    color = RaahiSosDanger,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
@@ -872,6 +1359,13 @@ private fun HeaderRow(
     onWallet: () -> Unit,
 ) {
     val isDark = LocalRaahiColors.current.isDark
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val initials = user?.name?.trim()
+        ?.split("\\s+".toRegex())
+        ?.filter { it.isNotBlank() }
+        ?.take(2)
+        ?.joinToString("") { it.first().uppercaseChar().toString() }
+        ?.ifBlank { "R" } ?: "R"
 
     Row(
         modifier = Modifier
@@ -880,104 +1374,69 @@ private fun HeaderRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Brand & Location Dropdown
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f),
         ) {
-            RaahiEmblem(
-                size = 30.dp,
-                glow = false,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(
-                verticalArrangement = Arrangement.Center
+            RaahiRoadLogo(size = 26.dp)
+            Surface(
+                modifier = Modifier.clickable(onClick = onLocationClick),
+                shape = RoundedCornerShape(50),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
             ) {
-                Text(
-                    text = "Raahi",
-                    fontFamily = RaahiDisplayFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    lineHeight = 20.sp,
-                    color = RaahiText
-                )
-                Spacer(Modifier.height(1.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onLocationClick)
-                        .background(if (isDark) Color(0xFF2B2117) else Color(0xFFFFF3E0))
-                        .border(1.dp, if (isDark) Color(0xFF4A3420) else Color(0xFFFFD180), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                 ) {
                     Icon(
                         Icons.Filled.Place,
                         contentDescription = null,
-                        tint = Color(0xFFF57C00),
-                        modifier = Modifier.size(12.dp)
+                        tint = primaryAccent,
+                        modifier = Modifier.size(14.dp),
                     )
-                    Spacer(Modifier.width(3.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        selectedCity,
+                        text = selectedCity,
                         color = RaahiText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(2.dp))
                     Icon(
                         Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "Change location",
-                        tint = Color(0xFFEF6C00),
-                        modifier = Modifier.size(13.dp)
+                        contentDescription = "Change city",
+                        tint = RaahiTextDim,
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }
         }
 
-        // Right Actions (Wallet, Notifications, Profile)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Payments & Wallet compact icon button
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .shadow(elevation = 2.dp, shape = CircleShape, spotColor = Color(0x182563EB))
-                    .clip(CircleShape)
-                    .background(if (isDark) Color(0xFF14243B) else Color(0xFFEFF6FF), CircleShape)
-                    .border(1.dp, if (isDark) Color(0xFF1E3A60) else Color(0xFFBFDBFE), CircleShape)
-                    .clickable(onClick = onWallet),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Outlined.AccountBalanceWallet,
-                    contentDescription = "Payments & Wallet",
-                    tint = Color(0xFF2563EB),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            // Notification Bell Button
             BellWithBadge(unread = unread, onClick = onBell)
 
-            // User Avatar Circle Button with Gradient & Soft Shadow
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .shadow(elevation = 2.5.dp, shape = CircleShape, spotColor = Color(0x28F57C00))
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFFF57C00), Color(0xFFEF6C00))), CircleShape)
-                    .border(1.5.dp, Color(0xFFFFE0B2), CircleShape)
+                    .background(if (isDark) Color(0xFF162544) else Color(0xFF0F172A))
+                    .border(1.5.dp, RaahiBrandGradient, CircleShape)
                     .clickable(onClick = onProfile),
                 contentAlignment = Alignment.Center,
             ) {
-                val initial = user?.name?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "A"
-                Text(initial, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, fontFamily = RaahiDisplayFont)
+                Text(
+                    text = initials,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp,
+                    fontFamily = RaahiDisplayFont,
+                )
             }
         }
     }
@@ -985,48 +1444,30 @@ private fun HeaderRow(
 
 @Composable
 private fun BellWithBadge(unread: Int, onClick: () -> Unit) {
-    val isDark = LocalRaahiColors.current.isDark
-    val btnBg = if (isDark) Color(0xFF2F2014) else Color(0xFFFFF7ED)
-    val btnBorder = if (isDark) Color(0xFF4E3420) else Color(0xFFFFEDD5)
-    val btnTint = Color(0xFFEA580C)
-
-    val transition = rememberInfiniteTransition(label = "ring")
-    val angle by transition.animateFloat(
-        initialValue = 0f, targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            keyframes {
-                durationMillis = 4500
-                0f at 0
-                -15f at 60
-                13f at 120
-                -9f at 180
-                7f at 240
-                0f at 320
-                0f at 4500
-            },
-            RepeatMode.Restart,
-        ),
-        label = "ringAngle",
-    )
-    Box(
+    Surface(
         modifier = Modifier
             .size(36.dp)
-            .shadow(elevation = 2.dp, shape = CircleShape, spotColor = Color(0x18EA580C))
-            .clip(CircleShape)
-            .background(btnBg, CircleShape)
-            .border(1.dp, btnBorder, CircleShape)
             .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+        shape = CircleShape,
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
     ) {
-        Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = btnTint, modifier = Modifier.size(18.dp).rotate(angle))
-        if (unread > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = (-2).dp, y = 2.dp)
-                    .size(7.dp)
-                    .background(Color(0xFFDC2626), CircleShape)
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Outlined.Notifications,
+                contentDescription = "Notifications",
+                tint = RaahiText,
+                modifier = Modifier.size(18.dp),
             )
+            if (unread > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-7).dp, y = 7.dp)
+                        .size(7.dp)
+                        .background(RaahiOrange, CircleShape)
+                )
+            }
         }
     }
 }
@@ -1041,25 +1482,28 @@ private fun BellWithBadge(unread: Int, onClick: () -> Unit) {
 private fun DriveTrackingCard(
     hasLocationPermission: Boolean,
     isDrivingConfirmed: Boolean,
+    trackedTripKm: Double,
+    onStartDrive: () -> Unit,
     onStopDrive: () -> Unit,
     onRequestLocationPermission: () -> Unit,
 ) {
     val isDark = RaahiIsDark
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
     val (cardBg, cardBorder, spotTint) = when {
         !hasLocationPermission -> Triple(
-            if (isDark) Color(0xFF2C2114) else Color(0xFFFFFBEB),
+            if (isDark) Color(0xFF281F0E) else Color(0xFFFFFBEB),
             if (isDark) Color(0xFF4A371F) else Color(0xFFFDE68A),
             Color(0x18D97706)
         )
         isDrivingConfirmed -> Triple(
-            if (isDark) Color(0xFF142B1E) else Color(0xFFF0FDF4),
-            if (isDark) Color(0xFF1F5238) else Color(0xFF86EFAC),
-            Color(0x2015803D)
+            if (isDark) Color(0xFF12233A) else Color(0xFFE0F2FE),
+            if (isDark) Color(0xFF1E3F66) else Color(0xFFBAE6FD),
+            Color(0x2038BDF8)
         )
         else -> Triple(
-            if (isDark) Color(0xFF16251E) else Color(0xFFF8FCFA),
-            if (isDark) Color(0xFF1F4232) else Color(0xFFBBF7D0),
-            Color(0x1415803D)
+            RaahiGlass,
+            RaahiBorder,
+            Color(0x1438BDF8)
         )
     }
 
@@ -1067,7 +1511,7 @@ private fun DriveTrackingCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .shadow(elevation = 3.dp, shape = RaahiCardShape, spotColor = spotTint)
+            .shadow(elevation = if (isDark) 3.dp else 1.5.dp, shape = RaahiCardShape, spotColor = spotTint)
             .background(cardBg, RaahiCardShape)
             .border(1.dp, cardBorder, RaahiCardShape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1076,24 +1520,24 @@ private fun DriveTrackingCard(
         val (iconVector, iconTint, iconBg, title, subtitle) = when {
             !hasLocationPermission -> Quint(
                 Icons.Outlined.LocationOff,
-                Color(0xFFD97706),
+                RaahiAmber,
                 if (isDark) Color(0xFF3B2A16) else Color(0xFFFEF3C7),
-                "Drive Tracking Paused",
-                "Location access needed to detect drives automatically."
+                "Ride KM Tracking Paused",
+                "Allow location to detect drives & count kms."
             )
             isDrivingConfirmed -> Quint(
                 Icons.Filled.Navigation,
-                Color(0xFF15803D),
-                if (isDark) Color(0xFF1A3B28) else Color(0xFFDCFCE7),
-                "Drive in Progress",
-                "Recording trip distance · Odometer sync active"
+                cyanAccent,
+                if (isDark) Color(0xFF183654) else Color(0xFFDBEAFE),
+                "Ride KM Tracking On",
+                "${String.format(java.util.Locale.US, "%.1f", trackedTripKm)} km this ride · Odometer sync active"
             )
             else -> Quint(
                 Icons.Outlined.DirectionsCar,
-                Color(0xFF15803D),
-                if (isDark) Color(0xFF1A3828) else Color(0xFFDCFCE7),
-                "Auto Drive Detection",
-                "Monitoring for your next drive"
+                cyanAccent,
+                cyanAccent.copy(alpha = 0.14f),
+                "Ride KM Monitor",
+                "Auto-detects >10 km/h · Tap Start anytime"
             )
         }
 
@@ -1153,29 +1597,19 @@ private fun DriveTrackingCard(
                 }
             }
             else -> {
-                Surface(
+                Button(
+                    onClick = onStartDrive,
+                    colors = ButtonDefaults.buttonColors(containerColor = RaahiBlue),
                     shape = RoundedCornerShape(50),
-                    color = if (isDark) Color(0xFF142E20) else Color(0xFFDCFCE7),
-                    border = BorderStroke(1.dp, if (isDark) Color(0xFF1F5238) else Color(0xFF86EFAC)),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF15803D))
-                        )
-                        Text(
-                            text = "Monitoring",
-                            color = Color(0xFF15803D),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = "Start",
+                        color = raahiOnColor(RaahiBlue),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -1233,6 +1667,8 @@ private fun AutomotiveHeroSection(user: UserDto?) {
 @Composable
 private fun PrimaryActionCards(
     onRequestHelp: () -> Unit,
+    onRequestHelpCategory: (String) -> Unit = { onRequestHelp() },
+    onOpenAssistance: () -> Unit = onRequestHelp,
     onNearbyMechanics: () -> Unit,
 ) {
     Row(
@@ -1525,55 +1961,59 @@ private fun HelperApplicationStatusCard(
 
 @Composable
 private fun BecomeHelperCard(onClick: () -> Unit) {
+    val isDark = RaahiIsDark
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
     RowCard(modifier = Modifier.padding(horizontal = 16.dp), onClick = onClick) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .background(Color(0xFFF0FDF4), RoundedCornerShape(10.dp)),
+                .background(cyanAccent.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Outlined.History, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.History, contentDescription = null, tint = cyanAccent, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Earn with Raahi", color = Color(0xFF16A34A), fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+            Text("Earn with Raahi", color = cyanAccent, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
             Text("Become a helper and earn cash helping stranded drivers nearby", color = RaahiTextDim, fontSize = 11.sp)
         }
-        Text("Apply →", color = Color(0xFF16A34A), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text("Apply →", color = cyanAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun HelperDashboardCard(onClick: () -> Unit) {
+    val primaryAccent = if (RaahiIsDark) RaahiPrimary else Color(0xFF2563EB)
     RowCard(modifier = Modifier.padding(horizontal = 16.dp), onClick = onClick) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .background(Color(0xFFEFF6FF), RoundedCornerShape(10.dp)),
+                .background(primaryAccent.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Outlined.SupportAgent, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.SupportAgent, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("Helper Dashboard", color = RaahiText, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
             Text("Go online, see nearby requests and your earnings", color = RaahiTextDim, fontSize = 11.sp)
         }
-        Text("Open →", color = Color(0xFF2563EB), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text("Open →", color = primaryAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun ActiveJobBanner(job: JobDto, onClick: () -> Unit) {
     val isDark = RaahiIsDark
+    val accent = if (isDark) RaahiAmber else Color(0xFFD97706)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isDark) Color(0xFF2C2114) else Color(0xFFFFFBEB),
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF4A371F) else Color(0xFFFDE68A)),
+        shape = RoundedCornerShape(16.dp),
+        color = if (isDark) Color(0xFF241B0D) else Color(0xFFFFFBEB),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
         shadowElevation = 3.dp
     ) {
         Row(
@@ -1583,17 +2023,17 @@ private fun ActiveJobBanner(job: JobDto, onClick: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .background(if (isDark) Color(0xFF3B2A16) else Color(0xFFFEF3C7), RoundedCornerShape(10.dp)),
+                    .background(accent.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.SupportAgent, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(19.dp))
+                Icon(Icons.Outlined.SupportAgent, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (job.viewerRole == "HELPER") "You have an active job" else "You have an active request", color = Color(0xFFB45309), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(job.problemType, color = RaahiText, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                Text(if (job.viewerRole == "HELPER") "You have an active job" else "You have an active request", color = accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(job.problemType, color = RaahiText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
-            Text("View →", color = Color(0xFFD97706), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("View →", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
         }
     }
 }
@@ -1604,14 +2044,15 @@ private fun ActiveIntercityTripBanner(
     onClick: () -> Unit,
 ) {
     val isDark = RaahiIsDark
+    val accent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isDark) Color(0xFF14243B) else Color(0xFFEFF6FF),
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF1F3D66) else Color(0xFFBFDBFE)),
+        shape = RoundedCornerShape(16.dp),
+        color = if (isDark) Color(0xFF121F38) else Color(0xFFEFF6FF),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
         shadowElevation = 3.dp
     ) {
         Row(
@@ -1621,27 +2062,27 @@ private fun ActiveIntercityTripBanner(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .background(if (isDark) Color(0xFF1D3557) else Color(0xFFDBEAFE), RoundedCornerShape(10.dp)),
+                    .background(accent.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.DirectionsCar, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.DirectionsCar, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("ACTIVE INTERCITY TRIP", color = Color(0xFF2563EB), fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp, letterSpacing = 0.5.sp)
+                    Text("ACTIVE INTERCITY TRIP", color = accent, fontWeight = FontWeight.Bold, fontSize = 10.5.sp, letterSpacing = 0.5.sp)
                     Surface(
-                        color = if (isDark) Color(0xFF1D3557) else Color(0xFFDBEAFE),
+                        color = accent.copy(alpha = 0.16f),
                         shape = RoundedCornerShape(4.dp)
                     ) {
-                        Text(trip.status.replace("_", " "), color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                        Text(trip.status.replace("_", " "), color = accent, fontWeight = FontWeight.Bold, fontSize = 9.5.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
                     }
                 }
                 Spacer(Modifier.height(2.dp))
                 Text("${trip.pickupCity} → ${trip.destCity} (₹${trip.fare.toInt()})", color = RaahiText, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                Text("Tap for live route & OTP verification", color = RaahiTextDim, fontSize = 11.sp)
+                Text("Tap for live route & OTP verification", color = RaahiTextDim, fontSize = 11.5.sp)
             }
-            Text("Track →", color = Color(0xFF2563EB), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("Track →", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
         }
     }
 }
@@ -1702,192 +2143,91 @@ private fun OwnerDashboardCard(
     onTripHistory: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    Column(
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        shape = RoundedCornerShape(20.dp),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
+        shadowElevation = if (isDark) 4.dp else 1.5.dp,
     ) {
-        // Hero Card: Dark Charcoal Header Container
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RaahiCardShape,
-            color = Color(0xFF17191B),
-            border = BorderStroke(1.dp, Color(0xFFF57C00).copy(alpha = 0.35f)),
-            shadowElevation = 3.5.dp,
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Badge Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Text(
+                    text = "Intercity · Vehicle Owner",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = RaahiText,
+                    fontFamily = RaahiDisplayFont
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = cyanAccent.copy(alpha = 0.14f),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF222629),
-                        border = BorderStroke(1.dp, Color(0xFF2E3338))
-                    ) {
-                        Text(
-                            text = "VEHICLE OWNER",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFE2E7EA),
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF142E20),
-                        border = BorderStroke(1.dp, Color(0xFF1E4B33))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(Modifier.size(6.dp).background(Color(0xFF22C55E), CircleShape))
-                            Text(
-                                text = "0% Platform Fee",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF4ADE80)
-                            )
-                        }
-                    }
-                }
-
-                // Title & Subtitle
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Your Journey, Verified Drivers",
-                        fontSize = 17.sp,
+                        text = "0% Fee",
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontFamily = RaahiDisplayFont
-                    )
-                    Text(
-                        text = "Post your personal vehicle journey, review interested drivers, and assign for departure.",
-                        fontSize = 12.sp,
-                        color = Color(0xFFA0AAB0)
+                        color = cyanAccent,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
-
-                // Dominant Action: Post a Trip as Owner
+            }
+            Text(
+                text = "Post your personal vehicle trip and choose from verified highway drivers.",
+                fontSize = 12.5.sp,
+                color = RaahiTextDim,
+                lineHeight = 17.sp
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Button(
                     onClick = onCreateTrip,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .shadow(2.dp, RoundedCornerShape(12.dp)),
+                    modifier = Modifier.weight(1.2f).height(44.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = RaahiPrimaryButton,
-                        contentColor = Color.White
+                        containerColor = primaryAccent,
+                        contentColor = raahiOnColor(primaryAccent)
                     )
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "Post a Trip as Owner",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                    Spacer(Modifier.width(5.dp))
+                    Text("Post Trip", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onMyTrips,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, RaahiBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = RaahiGlassStrong,
+                        contentColor = RaahiText
                     )
+                ) {
+                    Text("My Trips", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
-        }
-
-        // Two Primary Role Actions: My Trips (with applicant info inside) & Completed Trips
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onMyTrips),
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDark) Color(0xFF222629) else Color(0xFFFFFDFB),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF3E3124) else Color(0xFFFFE0B2)),
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(if (isDark) Color(0xFF332214) else Color(0xFFFFF3E0), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.DirectionsCar, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(20.dp))
-                    }
-                    Column {
-                        Text("My Trips", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                        Text("Posted routes & drivers", fontSize = 11.sp, color = if (isDark) Color(0xFFFDBA74) else Color(0xFFC2410C), fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onTripHistory),
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDark) Color(0xFF222629) else Color(0xFFF8FAFD),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1E334D) else Color(0xFFBFDBFE)),
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(if (isDark) Color(0xFF16253C) else Color(0xFFEFF6FF), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.History, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(20.dp))
-                    }
-                    Column {
-                        Text("Completed Trips", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                        Text("History & summaries", fontSize = 11.sp, color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8), fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
-
-        // Active Trip Banner inside card (if available)
-        if (activeIntercityTrip != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenActiveTrip(activeIntercityTrip.id) },
-                shape = RoundedCornerShape(12.dp),
-                color = if (isDark) Color(0xFF14243B) else Color(0xFFEFF6FF),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1F3D66) else Color(0xFFBFDBFE)),
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("ACTIVE TRIP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
-                        Text("${activeIntercityTrip.pickupCity} → ${activeIntercityTrip.destCity}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                    }
-                    Text("Track & OTP →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
-                }
+            if (activeIntercityTrip != null) {
+                Text(
+                    text = "Active: ${activeIntercityTrip.pickupCity} → ${activeIntercityTrip.destCity} · Track →",
+                    color = cyanAccent,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { onOpenActiveTrip(activeIntercityTrip.id) }
+                )
             }
         }
     }
@@ -1904,354 +2244,102 @@ private fun TravelAgentDashboardCard(
     onTripHistory: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    Column(
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        shape = RoundedCornerShape(20.dp),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
+        shadowElevation = if (isDark) 4.dp else 1.5.dp,
     ) {
-        // Hero Card: Dark Charcoal Header Container
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RaahiCardShape,
-            color = Color(0xFF17191B),
-            border = BorderStroke(1.dp, Color(0xFFF57C00).copy(alpha = 0.35f)),
-            shadowElevation = 3.5.dp,
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Header: Role Badge + Commercial Hub
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF222629),
-                        border = BorderStroke(1.dp, Color(0xFF2E3338))
-                    ) {
-                        Text(
-                            text = "TRAVEL AGENT",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFE2E7EA),
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF132238),
-                        border = BorderStroke(1.dp, Color(0xFF1E3A60))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(Modifier.size(6.dp).background(Color(0xFF3B82F6), CircleShape))
-                            Text(
-                                text = "Commercial Hub",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF60A5FA)
-                            )
-                        }
-                    }
-                }
-
-                // Title & Subtitle
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Manage Trips Grow Your Fleet",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontFamily = RaahiDisplayFont
-                    )
-                    Text(
-                        text = "Publish corridor trips, review driver applications, and manage commission settlements.",
-                        fontSize = 12.sp,
-                        color = Color(0xFFA0AAB0)
-                    )
-                }
-
-                // Dominant Actions: Create Trip & Agency Hub
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onCreateTrip,
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .height(46.dp)
-                            .shadow(2.dp, RoundedCornerShape(12.dp)),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RaahiPrimaryButton,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Create Trip",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onAgentDashboard,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFF2E3338)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color(0xFF222629),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Text(
-                            text = "Agency Hub",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2x2 Metric Cards (Screen 3 Mockup) with Distinct Automotive Tonal Identity & Depth
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onAgentDashboard),
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDark) Color(0xFF222629) else Color(0xFFFFFDF9),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF3E3124) else Color(0xFFFFE0B2)),
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(if (isDark) Color(0xFF332214) else Color(0xFFFFF3E0), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.BusinessCenter, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(18.dp))
-                    }
-                    Column {
-                        Text("My Trips", fontSize = 11.5.sp, color = RaahiTextDim)
-                        Text("12 Active", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                    }
-                }
-            }
-
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onAgentDashboard),
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDark) Color(0xFF222629) else Color(0xFFF8FAFD),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1E334D) else Color(0xFFBFDBFE)),
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(if (isDark) Color(0xFF16253C) else Color(0xFFEFF6FF), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.Person, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
-                    }
-                    Column {
-                        Text("Driver Interests", fontSize = 11.5.sp, color = RaahiTextDim)
-                        Text("7 Pending", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onAgentDashboard),
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDark) Color(0xFF222629) else Color(0xFFF8FCFA),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1B3D2B) else Color(0xFFBBF7D0)),
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(if (isDark) Color(0xFF132B1E) else Color(0xFFF0FDF4), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.DirectionsCar, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(18.dp))
-                    }
-                    Column {
-                        Text("Assignments", fontSize = 11.5.sp, color = RaahiTextDim)
-                        Text("4 Ongoing", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                    }
-                }
-            }
-
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onAgentDashboard),
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDark) Color(0xFF222629) else Color(0xFFFAF5FF),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF32214A) else Color(0xFFDDD6FE)),
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(if (isDark) Color(0xFF25173E) else Color(0xFFF5F3FF), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(18.dp))
-                    }
-                    Column {
-                        Text("Total Earnings", fontSize = 11.5.sp, color = RaahiTextDim)
-                        Text("₹48.7K", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = RaahiPriceText)
-                    }
-                }
-            }
-        }
-
-        // Commission & Settlement Quick Bar
-        val balance = helperStatus?.commissionBalance ?: 0.0
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onAgentDashboard),
-            shape = RoundedCornerShape(12.dp),
-            color = if (isDark) Color(0xFF16251E) else Color(0xFFF0FDF4),
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF1F4E34) else Color(0xFFBBF7D0)),
-            shadowElevation = 2.5.dp,
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("COMMISSION SETTLEMENT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim)
+                Text(
+                    text = "Agency Fleet Hub",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = RaahiText,
+                    fontFamily = RaahiDisplayFont
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = primaryAccent.copy(alpha = 0.14f),
+                ) {
                     Text(
-                        text = if (balance != 0.0) "Balance: ₹${if (balance % 1.0 == 0.0) balance.toLong().toString() else "%.2f".format(balance)}" else "Settlement up to date",
-                        fontSize = 12.5.sp,
+                        text = "Travel Agent",
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (balance < 0) Color(0xFFDC2626) else Color(0xFF16A34A)
+                        color = primaryAccent,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
-                Text("Settlement →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
             }
-        }
-
-        // Active Trip Banner inside card (if available)
-        if (activeIntercityTrip != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenActiveTrip(activeIntercityTrip.id) },
-                shape = RoundedCornerShape(12.dp),
-                color = if (isDark) Color(0xFF14243B) else Color(0xFFEFF6FF),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1F3D66) else Color(0xFFBFDBFE)),
-                shadowElevation = 3.dp,
+            Text(
+                text = "Publish intercity routes, assign drivers, and track commission settlements.",
+                fontSize = 12.5.sp,
+                color = RaahiTextDim,
+                lineHeight = 17.sp
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Button(
+                    onClick = onCreateTrip,
+                    modifier = Modifier.weight(1.1f).height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryAccent,
+                        contentColor = raahiOnColor(primaryAccent)
+                    )
                 ) {
-                    Column {
-                        Text("ACTIVE TRIP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
-                        Text("${activeIntercityTrip.pickupCity} → ${activeIntercityTrip.destCity}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                    }
-                    Text("Track & OTP →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Create Trip", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onAgentDashboard,
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, RaahiBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = RaahiGlassStrong,
+                        contentColor = RaahiText
+                    )
+                ) {
+                    Text("Agency Hub", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
-        }
-
-        // Active Trip Banner inside card (if available)
-        if (activeIntercityTrip != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenActiveTrip(activeIntercityTrip.id) },
-                shape = RoundedCornerShape(12.dp),
-                color = if (isDark) Color(0xFF222629) else Color.White,
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF2E3338) else Color(0xFFE3E7E9))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("ACTIVE TRIP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim)
-                        Text("${activeIntercityTrip.pickupCity} → ${activeIntercityTrip.destCity}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                    }
-                    Text("Track & Verify →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = RaahiText)
-                }
+                Text(
+                    text = "Marketplace →",
+                    color = cyanAccent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable(onClick = onOpenMarketplace)
+                )
+                Text(
+                    text = "History →",
+                    color = RaahiTextDim,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable(onClick = onTripHistory)
+                )
             }
-        }
-
-        // Footer Links
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Marketplace Overview",
-                modifier = Modifier.clickable(onClick = onOpenMarketplace).padding(vertical = 4.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = RaahiText
-            )
-            Text(
-                text = "Trip History",
-                modifier = Modifier.clickable(onClick = onTripHistory).padding(vertical = 4.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = RaahiTextDim
-            )
         }
     }
 }
@@ -2265,330 +2353,98 @@ private fun DriverDashboardCard(
     onTripHistory: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    var selectedFilterChip by remember { mutableStateOf("All") }
-    Column(
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        shape = RoundedCornerShape(20.dp),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
+        shadowElevation = if (isDark) 4.dp else 1.5.dp,
     ) {
-        // Hero Card: Dark Charcoal Header Container
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RaahiCardShape,
-            color = Color(0xFF17191B),
-            border = BorderStroke(1.dp, Color(0xFFF57C00).copy(alpha = 0.35f)),
-            shadowElevation = 3.5.dp,
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Header: Role Badge + Opportunities
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Text(
+                    text = "Intercity Driver Hub",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = RaahiText,
+                    fontFamily = RaahiDisplayFont
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = cyanAccent.copy(alpha = 0.14f),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF222629),
-                        border = BorderStroke(1.dp, Color(0xFF2E3338))
-                    ) {
-                        Text(
-                            text = "VERIFIED DRIVER",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFE2E7EA),
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF142E20),
-                        border = BorderStroke(1.dp, Color(0xFF1E4B33))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(Modifier.size(6.dp).background(Color(0xFF22C55E), CircleShape))
-                            Text(
-                                text = "Paid Routes Open",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF4ADE80)
-                            )
-                        }
-                    }
-                }
-
-                // Title & Subtitle
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "More Trips Bigger Opportunities",
-                        fontSize = 17.sp,
+                        text = "Routes Open",
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontFamily = RaahiDisplayFont
-                    )
-                    Text(
-                        text = "Drive. Earn. Grow with Raahi. Browse verified intercity trips and earn on high-demand corridors.",
-                        fontSize = 12.sp,
-                        color = Color(0xFFA0AAB0)
+                        color = cyanAccent,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
-
-                // Dominant Action: Find Available Trips
+            }
+            Text(
+                text = "Browse paid highway corridors, manage your interests and assigned trips.",
+                fontSize = 12.5.sp,
+                color = RaahiTextDim,
+                lineHeight = 17.sp
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Button(
                     onClick = onOpenMarketplace,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .shadow(2.dp, RoundedCornerShape(12.dp)),
+                    modifier = Modifier.weight(1.15f).height(44.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = RaahiPrimaryButton,
-                        contentColor = Color.White
+                        containerColor = primaryAccent,
+                        contentColor = raahiOnColor(primaryAccent)
                     )
                 ) {
                     Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "Find Available Trips",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text("Find Trips", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-            }
-        }
-
-        // Filter Chips Row (Screen 1 Mockup)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val filterChips = listOf("All", "Nearby", "Today", "Tomorrow")
-            filterChips.forEach { chip ->
-                val selected = selectedFilterChip == chip
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { selectedFilterChip = chip },
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (selected) RaahiPrimaryButton else if (isDark) Color(0xFF222629) else Color.White,
-                    border = BorderStroke(1.dp, if (selected) RaahiPrimaryButton else if (isDark) Color(0xFF2E3338) else Color(0xFFE2E8F0)),
-                    shadowElevation = if (selected) 2.dp else 1.dp
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = chip,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.White else RaahiText
-                        )
-                    }
-                }
-            }
-        }
-
-        // Secondary Actions: My Interests & Assigned Trips with Distinctive Tinting & Borders
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = onDriverTrips,
-                modifier = Modifier.weight(1f).height(42.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1E3A60) else Color(0xFFBFDBFE)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (isDark) Color(0xFF14243B) else Color(0xFFEFF6FF),
-                    contentColor = Color(0xFF2563EB)
-                ),
-                contentPadding = PaddingValues(horizontal = 6.dp)
-            ) {
-                Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF2563EB))
-                Spacer(Modifier.width(5.dp))
-                Text("My Interests", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = Color(0xFF1D4ED8))
-            }
-
-            OutlinedButton(
-                onClick = onDriverTrips,
-                modifier = Modifier.weight(1f).height(42.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1B3D2B) else Color(0xFFBBF7D0)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (isDark) Color(0xFF132B1E) else Color(0xFFF0FDF4),
-                    contentColor = Color(0xFF16A34A)
-                ),
-                contentPadding = PaddingValues(horizontal = 6.dp)
-            ) {
-                Icon(Icons.Outlined.DirectionsCar, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF16A34A))
-                Spacer(Modifier.width(5.dp))
-                Text("Assigned Trips", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = Color(0xFF15803D))
-            }
-        }
-
-        // Active / Assigned Trip Banner (if available)
-        if (activeIntercityTrip != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenActiveTrip(activeIntercityTrip.id) },
-                shape = RoundedCornerShape(12.dp),
-                color = if (isDark) Color(0xFF14243B) else Color(0xFFEFF6FF),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1F3D66) else Color(0xFFBFDBFE)),
-                shadowElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("ASSIGNED ROUTE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
-                        Text("${activeIntercityTrip.pickupCity} → ${activeIntercityTrip.destCity} (₹${activeIntercityTrip.fare.toInt()})", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                    }
-                    Text("Start Drive →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
-                }
-            }
-        }
-
-        // Available Trip Preview Card (matching Screen 1 Mockup)
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenMarketplace),
-            shape = RaahiCardShape,
-            color = if (isDark) Color(0xFF1F2429) else Color.White,
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF2E3842) else Color(0xFFE2E8F0)),
-            shadowElevation = 3.5.dp,
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Header Row: Route + Poster Type Badge
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f, fill = false)
-                    ) {
-                        Text("Chandigarh", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = RaahiText)
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = RaahiOrange, modifier = Modifier.size(15.dp))
-                        Text("Delhi NCR", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = RaahiText)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (isDark) Color(0xFF332214) else Color(0xFFFFF3E0),
-                        border = BorderStroke(1.dp, if (isDark) Color(0xFF4A321E) else Color(0xFFFFD180))
-                    ) {
-                        Text(
-                            text = "By Owner",
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFEA580C)
-                        )
-                    }
-                }
-
-                // Sub-info Row: Date & Time + Vehicle Spec
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = RaahiTextDim, modifier = Modifier.size(14.dp))
-                        Text("Today · 4:00 PM departure", fontSize = 12.sp, color = RaahiTextDim)
-                    }
-                    Text("Sedan • AC", fontSize = 12.sp, color = RaahiTextDim, fontWeight = FontWeight.Medium)
-                }
-
-                // Dedicated Fare & Action Section: Fare has its own dedicated space with clear boundaries
-                Surface(
+                OutlinedButton(
+                    onClick = onDriverTrips,
+                    modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isDark) Color(0xFF132A1D) else Color(0xFFF0FDF4),
-                    border = BorderStroke(1.dp, if (isDark) Color(0xFF1E4E33) else Color(0xFFBBF7D0)),
-                    modifier = Modifier.fillMaxWidth()
+                    border = BorderStroke(1.dp, RaahiBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = RaahiGlassStrong,
+                        contentColor = RaahiText
+                    )
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "DRIVER EARNING",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF15803D),
-                                letterSpacing = 0.5.sp
-                            )
-                            Text(
-                                text = "₹4,500",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 20.sp,
-                                color = Color(0xFF15803D)
-                            )
-                        }
-
-                        Button(
-                            onClick = onOpenMarketplace,
-                            modifier = Modifier.height(38.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = RaahiPrimaryButton,
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp)
-                        ) {
-                            Text("Express Interest", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    Text("My Rides", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
-        }
-
-        // Driver Completed Rides Action
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onTripHistory),
-            shape = RoundedCornerShape(12.dp),
-            color = if (isDark) Color(0xFF222629) else Color.White,
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF2E3338) else Color(0xFFE3E7E9)),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(Icons.Outlined.History, contentDescription = null, tint = RaahiTextDim, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+            if (activeIntercityTrip != null) {
                 Text(
-                    text = "View Completed Rides & Summaries",
+                    text = "Assigned: ${activeIntercityTrip.pickupCity} → ${activeIntercityTrip.destCity} · Start →",
+                    color = cyanAccent,
                     fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = RaahiText,
-                    maxLines = 1
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { onOpenActiveTrip(activeIntercityTrip.id) }
+                )
+            } else {
+                Text(
+                    text = "View Completed Rides →",
+                    color = RaahiTextDim,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable(onClick = onTripHistory)
                 )
             }
         }
@@ -2621,339 +2477,348 @@ private fun VehicleHeroCard(
     onCarHealth: () -> Unit
 ) {
     val isDark = RaahiIsDark
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+
     if (vehicle == null) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .clickable(onClick = onSetupVehicle),
-            shape = RaahiCardShape,
-            color = if (isDark) Color(0xFF1E2226) else Color.White,
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF2E3640) else Color(0xFFE2E8F0)),
-            shadowElevation = 3.5.dp,
+            shape = RoundedCornerShape(22.dp),
+            color = RaahiGlass,
+            border = BorderStroke(1.dp, RaahiBorder),
+            shadowElevation = if (isDark) 6.dp else 2.dp,
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDark) Color(0xFF332214) else Color(0xFFFFF3E0)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Outlined.DirectionsCar,
-                                contentDescription = null,
-                                tint = Color(0xFFEA580C),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "MY VEHICLE",
-                                color = Color(0xFFEA580C),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
-                            )
-                            Spacer(Modifier.height(1.dp))
-                            Text(
-                                text = "Add your vehicle",
-                                color = RaahiText,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = RaahiDisplayFont
-                            )
-                        }
-                    }
-
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "MY GARAGE",
+                        color = cyanAccent,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Add Your Vehicle",
+                        color = RaahiText,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = RaahiDisplayFont,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Track car health, odometer & service reminders.",
+                        color = RaahiTextDim,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isDark) Color(0xFF332214) else Color(0xFFFFF3E0),
-                        border = BorderStroke(1.dp, if (isDark) Color(0xFF4A3420) else Color(0xFFFFD180))
+                        shape = RoundedCornerShape(50),
+                        color = primaryAccent,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(13.dp))
-                            Text("Add", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEA580C))
+                            Icon(
+                                Icons.Outlined.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = "Add Vehicle",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }
-
-                Text(
-                    text = "Unlock car health telemetry, automated odometer tracking and service reminders.",
-                    color = RaahiTextDim,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp
-                )
-
-                // Feature pills with colorful tinting
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    modifier = Modifier
+                        .size(width = 108.dp, height = 84.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(RaahiGlassStrong),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    HomeVehicleFeatureChip("Health Telemetry")
-                    HomeVehicleFeatureChip("Odometer Sync")
-                    HomeVehicleFeatureChip("Reminders")
+                    Image(
+                        painter = painterResource(R.drawable.img_hyundai_creta_front),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(92.dp),
+                    )
                 }
             }
         }
         return
     }
 
-    // VEHICLE REGISTERED: Clean, compact automotive composition using unified VehicleComponents
+    // REGISTERED VEHICLE: Clean stage — ScoreRing sits beside the car, NEVER overlapping it
+    val (serviceText, serviceTone) = serviceStat(carHealth)
+    val healthColor = when (serviceTone) {
+        ServiceTone.NO_DATA -> cyanAccent
+        ServiceTone.OK -> cyanAccent
+        ServiceTone.DUE_SOON -> RaahiAmber
+        ServiceTone.OVERDUE -> RaahiRed
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RaahiCardShape,
-        color = if (isDark) Color(0xFF1E2226) else Color.White,
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF2E3640) else Color(0xFFE2E8F0)),
-        shadowElevation = 3.5.dp,
+        shape = RoundedCornerShape(22.dp),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
+        shadowElevation = if (isDark) 6.dp else 2.dp,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Header Row: Vehicle name + License Plate Badge
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top,
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "MY VEHICLE",
-                        color = Color(0xFFEA580C),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "${vehicle.brand} ${vehicle.model}${if (!vehicle.variant.isNullOrBlank()) " ${vehicle.variant}" else ""}".trim(),
+                        text = "${vehicle.brand} ${vehicle.model}".trim(),
                         color = RaahiText,
-                        fontSize = 17.5.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = RaahiDisplayFont
+                        fontFamily = RaahiDisplayFont,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
+                    if (!vehicle.variant.isNullOrBlank()) {
+                        Text(
+                            text = vehicle.variant,
+                            color = RaahiTextDim,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                    }
                 }
-
-                // Indian License Plate Badge
+                Spacer(Modifier.width(8.dp))
                 VehicleNumberPlate(
                     registrationNumber = vehicle.registrationNumber,
-                    style = LicensePlateStyle.Compact
+                    style = LicensePlateStyle.Compact,
                 )
             }
 
-            // Automotive Front Vehicle Illustration
-            VehicleIllustration(
-                size = VehicleIllustrationSize.Standard,
-                vehicleBrand = vehicle.brand,
-                vehicleModel = vehicle.model,
-                contentDescription = "${vehicle.brand} ${vehicle.model} Front View",
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(Modifier.height(12.dp))
 
-            // Compact Specification Bar with Distinct Visual Telemetry Cards
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = if (isDark) Color(0xFF161A1E) else Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF272F38) else Color(0xFFE2E8F0)),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    // Spec 1: Odometer
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .background(if (isDark) Color(0xFF14243B) else Color(0xFFEFF6FF), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Speed,
-                                contentDescription = null,
-                                tint = Color(0xFF2563EB),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Column {
-                            Text("ODOMETER", fontSize = 8.5.sp, color = RaahiTextDim, fontWeight = FontWeight.Bold)
-                            Text(if (vehicle.odometerKm > 0) "%,d km".format(vehicle.odometerKm) else "0 km", fontSize = 11.5.sp, color = RaahiText, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Box(Modifier.width(1.dp).height(24.dp).background(if (isDark) Color(0xFF2E3338) else Color(0xFFE2E8F0)))
-
-                    // Spec 2: Fuel Type
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .background(if (isDark) Color(0xFF352611) else Color(0xFFFFFBEB), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.LocalGasStation,
-                                contentDescription = null,
-                                tint = Color(0xFFD97706),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Column {
-                            Text("FUEL", fontSize = 8.5.sp, color = RaahiTextDim, fontWeight = FontWeight.Bold)
-                            Text(vehicle.fuelType.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 11.5.sp, color = RaahiText, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Box(Modifier.width(1.dp).height(24.dp).background(if (isDark) Color(0xFF2E3338) else Color(0xFFE2E8F0)))
-
-                    // Spec 3: Car Health Score
-                    val (serviceText, serviceTone) = serviceStat(carHealth)
-                    val serviceColor = when (serviceTone) {
-                        ServiceTone.NO_DATA -> RaahiSecondaryText
-                        ServiceTone.OK -> Color(0xFF15803D)
-                        ServiceTone.DUE_SOON -> RaahiAmber
-                        ServiceTone.OVERDUE -> RaahiRed
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.clickable(onClick = onCarHealth)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .background(if (isDark) Color(0xFF132B1E) else Color(0xFFF0FDF4), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Favorite,
-                                contentDescription = null,
-                                tint = serviceColor,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Column {
-                            Text("HEALTH", fontSize = 8.5.sp, color = RaahiTextDim, fontWeight = FontWeight.Bold)
-                            Text(if (carHealth?.score != null) "${carHealth.score}/100" else serviceText, fontSize = 11.5.sp, color = serviceColor, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-
-            // Bottom Action Links: "My Garage & Records"
+            // Dedicated Stage: Car Image on Left, Health Score on Right (Zero overlap)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onSetupVehicle)
-                    .padding(vertical = 4.dp),
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(RaahiGlassStrong)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "Manage vehicle records & garage",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFEA580C),
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = Color(0xFFEA580C),
-                    modifier = Modifier.size(15.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(82.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    VehicleIllustration(
+                        size = VehicleIllustrationSize.Compact,
+                        vehicleBrand = vehicle.brand,
+                        vehicleModel = vehicle.model,
+                        contentDescription = "${vehicle.brand} ${vehicle.model}",
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(RaahiGlass)
+                        .border(1.dp, RaahiBorderSoft, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onCarHealth)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ScoreRing(
+                        score = carHealth?.score ?: 90,
+                        ringSize = 46.dp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Car Health",
+                        color = RaahiTextDim,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = RaahiGlassStrong,
+                    ) {
+                        Text(
+                            text = if (vehicle.odometerKm > 0) "%,d km".format(vehicle.odometerKm) else "0 km",
+                            color = RaahiText,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = RaahiGlassStrong,
+                    ) {
+                        Text(
+                            text = vehicle.fuelType.uppercase(),
+                            color = RaahiTextDim,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.clickable(onClick = onCarHealth),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(healthColor),
+                    )
+                    Text(
+                        text = serviceText,
+                        color = healthColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Row(
+                    modifier = Modifier.clickable(onClick = onSetupVehicle),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Manage Garage",
+                        color = primaryAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = primaryAccent,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-
 private fun WeekStrip(metrics: HomeMetrics, onAddFuel: () -> Unit, modifier: Modifier = Modifier) {
+    val isDark = RaahiIsDark
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
     val km = weeklyKmStat(metrics.summary)
     val helps = helpsGivenStat(metrics.summary)
     val fuel = fuelSpendStat(metrics.fuel)
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        WeekStat(Icons.Outlined.DirectionsCar, km.value, km.label, Modifier.weight(1f))
-        WeekStat(Icons.Outlined.SupportAgent, helps.value, helps.label, Modifier.weight(1f))
-        WeekStat(Icons.Outlined.WaterDrop, fuel.value, fuel.label, Modifier.weight(1f), onClick = onAddFuel)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        WeekStat(Icons.Outlined.DirectionsCar, km.value, km.label, cyanAccent, Modifier.weight(1f))
+        WeekStat(Icons.Outlined.SupportAgent, helps.value, helps.label, primaryAccent, Modifier.weight(1f))
+        WeekStat(Icons.Outlined.WaterDrop, fuel.value, fuel.label, RaahiPlasmaCoral, Modifier.weight(1f), onClick = onAddFuel)
     }
 }
 
 @Composable
-private fun WeekStat(icon: ImageVector, value: String, label: String, modifier: Modifier, onClick: (() -> Unit)? = null) {
+private fun WeekStat(
+    icon: ImageVector,
+    value: String,
+    label: String,
+    accent: Color,
+    modifier: Modifier,
+    onClick: (() -> Unit)? = null,
+) {
     val isDark = RaahiIsDark
-    val (iconBg, iconTint) = when {
-        label.contains("km", ignoreCase = true) -> (if (isDark) Color(0xFF14243B) else Color(0xFFEFF6FF)) to Color(0xFF2563EB)
-        label.contains("help", ignoreCase = true) -> (if (isDark) Color(0xFF132B1E) else Color(0xFFF0FDF4)) to Color(0xFF16A34A)
-        else -> (if (isDark) Color(0xFF352611) else Color(0xFFFFFBEB)) to Color(0xFFD97706)
-    }
-
-    Column(
-        modifier
-            .shadow(elevation = 2.5.dp, shape = RoundedCornerShape(14.dp), spotColor = Color(0x10000000))
-            .background(if (isDark) Color(0xFF1E2226) else Color(0xFFFFFFFF), RoundedCornerShape(14.dp))
-            .border(1.dp, if (isDark) Color(0xFF2E3842) else Color(0xFFE2E8F0), RoundedCornerShape(14.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 12.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Surface(
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = RoundedCornerShape(16.dp),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
+        shadowElevation = if (isDark) 3.dp else 1.dp,
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .background(iconBg, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.Start,
         ) {
-            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+                }
+                Text(
+                    label,
+                    color = RaahiTextDim,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                value,
+                color = RaahiText,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = RaahiDisplayFont,
+                maxLines = 1,
+            )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            value,
-            color = RaahiText,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = RaahiDisplayFont,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
-        Text(
-            label,
-            color = RaahiTextDim,
-            fontSize = 9.sp,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -2993,7 +2858,7 @@ private fun PlanTripCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("ACTIVE HIGHWAY TRIP", color = Color(0xFF2563EB), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF15803D)))
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(RaahiHudCyan))
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(activeTrip.title, color = RaahiText, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = RaahiDisplayFont)
@@ -3052,37 +2917,52 @@ private fun PlanTripCard(
 
 @Composable
 private fun DailyRow(onOpenDaily: (String) -> Unit) {
-    val items = listOf(
-        Triple("paisa", "\uD83D\uDCB0", "Paisa Bachao"),
-        Triple("trips", "\uD83D\uDEE3\uFE0F", "Trips"),
-        Triple("report", "\uD83D\uDCCB", "Report Card"),
-        Triple("streak", "\uD83D\uDD25", "Streak"), Triple("alerts", "\u26A0\uFE0F", "Alerts"),
-        Triple("places", "\uD83D\uDCCD", "Places"), Triple("tips", "\uD83D\uDCA1", "Tips"),
-        Triple("fuel", "\u26FD", "Fuel"), Triple("shop", "\uD83D\uDED2", "Shop"), Triple("plans", "\u2B50", "Plans"),
-    )
     val isDark = RaahiIsDark
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val items = listOf(
+        BentoQuickPod("Car Health", Icons.Outlined.Favorite, cyanAccent) { onOpenDaily("report") },
+        BentoQuickPod("Paisa Bachao", Icons.Outlined.AccountBalanceWallet, primaryAccent) { onOpenDaily("paisa") },
+        BentoQuickPod("Fuel Rates", Icons.Outlined.LocalGasStation, RaahiPlasmaCoral) { onOpenDaily("fuel") },
+        BentoQuickPod("Trip Logs", Icons.Outlined.History, cyanAccent) { onOpenDaily("trips") },
+        BentoQuickPod("Alerts", Icons.Outlined.Warning, RaahiAmber) { onOpenDaily("alerts") },
+        BentoQuickPod("Places", Icons.Outlined.Map, primaryAccent) { onOpenDaily("places") },
+        BentoQuickPod("Tips", Icons.Outlined.AutoAwesome, RaahiHudViolet) { onOpenDaily("tips") },
+        BentoQuickPod("Shop", Icons.Outlined.ShoppingBag, RaahiPlasmaCoral) { onOpenDaily("shop") },
+    )
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-        items(items) { (key, emoji, label) ->
-            Column(
+        items(items) { pod ->
+            Surface(
                 modifier = Modifier
-                    .width(78.dp)
-                    .shadow(elevation = 2.5.dp, shape = RoundedCornerShape(14.dp), spotColor = Color(0x10000000))
-                    .background(if (isDark) Color(0xFF1E2226) else Color(0xFFFFFFFF), RoundedCornerShape(14.dp))
-                    .border(1.dp, if (isDark) Color(0xFF2E3842) else Color(0xFFE2E8F0), RoundedCornerShape(14.dp))
-                    .clickable { onOpenDaily(key) }
-                    .padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .width(96.dp)
+                    .clickable(onClick = pod.onClick),
+                shape = RoundedCornerShape(16.dp),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
+                shadowElevation = if (isDark) 3.dp else 1.dp,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(if (isDark) Color(0xFF2A313A) else Color(0xFFF1F5F9), CircleShape),
-                    contentAlignment = Alignment.Center
+                Column(
+                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(emoji, fontSize = 17.sp)
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(pod.accent.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(pod.icon, contentDescription = pod.label, tint = pod.accent, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.height(7.dp))
+                    Text(
+                        pod.label,
+                        color = RaahiText,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(label, color = RaahiText, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }

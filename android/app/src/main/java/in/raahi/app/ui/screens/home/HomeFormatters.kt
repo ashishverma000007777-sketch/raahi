@@ -84,7 +84,11 @@ internal fun fuelPriceText(vehicle: VehicleDto?, fp: FuelPrice?, zone: ZoneId = 
     }
     val date = formatShortDate(r.updatedAt, zone)
     // A seeded row is an indicative starting value, not a live feed — say so.
-    val basis = if (r.source == "SEED_INDICATIVE") "indicative, updated $date" else "updated $date"
+    val basis = when (r.source) {
+        "SEED_INDICATIVE" -> "indicative, updated $date"
+        "LIVE_FEED" -> "live, updated $date"
+        else -> "updated $date"
+    }
     return "⛽ $price/L · ${r.state} · $basis"
 }
 
@@ -93,9 +97,9 @@ internal fun tickerItems(vehicle: VehicleDto?, ch: CarHealthDto?, m: HomeMetrics
         add(
             when {
                 mech.total == 0 -> "🔍 No verified mechanics found nearby"
-                mech.total >= NEARBY_RESULT_CAP -> "🟢 $NEARBY_RESULT_CAP+ mechanics nearby"
+                mech.total >= NEARBY_RESULT_CAP -> "🔵 $NEARBY_RESULT_CAP+ mechanics nearby"
                 mech.available == 0 -> "🟡 ${mech.total} mechanics nearby, none available now"
-                else -> "🟢 ${mech.available} of ${mech.total} mechanics available nearby"
+                else -> "🔵 ${mech.available} of ${mech.total} mechanics available nearby"
             }
         )
     }

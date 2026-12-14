@@ -43,20 +43,12 @@ import `in`.raahi.app.ui.theme.*
 // ---------------------------------------------------------------------------------------
 // Reference-Derived OEM Automotive Design Palette
 // ---------------------------------------------------------------------------------------
-private val CharcoalHeader = Color(0xFF16181D)
-private val HeaderPill = Color(0xFF24272E)
-private val HeaderPillBorder = Color(0xFF32363E)
-private val ScreenCanvasBg = Color(0xFFF5F6FA)
-private val CardSurface = Color(0xFFFFFFFF)
-private val CardBorder = Color(0xFFE4E7EB)
-private val TextPrimary = Color(0xFF16181D)
-private val TextSecondary = Color(0xFF707780)
-private val TextMuted = Color(0xFF8A929A)
-private val TelemetryBg = Color(0xFFF6F7F9)
-private val TelemetryBorder = Color(0xFFEBECEF)
-private val BrandOrange = Color(0xFFF57C00)
-private val DangerRed = Color(0xFFD94343)
-private val SuccessGreen = Color(0xFF238765)
+private val CharcoalHeader = Color(0xFF080B12)
+private val HeaderPill = Color(0xFF141B29)
+private val HeaderPillBorder = Color(0xFF28344E)
+private val BrandOrange = Color(0xFF4F8BFF)
+private val DangerRed = Color(0xFFFB3758)
+private val SuccessGreen = Color(0xFF38BDF8)
 
 @Composable
 fun MyGarageScreen(
@@ -190,7 +182,7 @@ fun MyGarageScreen(
                         .fillMaxWidth()
                         .weight(1f),
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    color = ScreenCanvasBg,
+                    color = RaahiBg,
                     shadowElevation = 4.dp
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -220,7 +212,7 @@ fun MyGarageScreen(
                                         Spacer(Modifier.height(12.dp))
                                         Text(
                                             text = s.message,
-                                            color = TextSecondary,
+                                            color = RaahiTextDim,
                                             textAlign = TextAlign.Center,
                                             fontSize = 13.5.sp,
                                         )
@@ -262,7 +254,7 @@ fun MyGarageScreen(
                                                     modifier = Modifier
                                                         .size(width = 36.dp, height = 4.dp)
                                                         .clip(RoundedCornerShape(2.dp))
-                                                        .background(Color(0xFFD4D8DE))
+                                                        .background(RaahiBorder)
                                                 )
                                             }
                                         }
@@ -285,14 +277,14 @@ fun MyGarageScreen(
                                                             text = "SAVED VEHICLES",
                                                             fontSize = 10.5.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = TextMuted,
+                                                            color = RaahiTextFaint,
                                                             letterSpacing = 0.8.sp
                                                         )
                                                         Text(
                                                             text = "${s.vehicles.size} vehicles",
                                                             fontSize = 11.sp,
                                                             fontWeight = FontWeight.SemiBold,
-                                                            color = TextSecondary
+                                                            color = RaahiTextDim
                                                         )
                                                     }
 
@@ -337,10 +329,10 @@ fun MyGarageScreen(
                                                     .padding(horizontal = 16.dp, vertical = 2.dp)
                                                     .height(44.dp),
                                                 shape = RoundedCornerShape(12.dp),
-                                                border = BorderStroke(1.dp, Color(0xFFD6DAE0)),
+                                                border = BorderStroke(1.dp, RaahiBorder),
                                                 colors = ButtonDefaults.outlinedButtonColors(
-                                                    containerColor = Color.White.copy(alpha = 0.8f),
-                                                    contentColor = TextPrimary
+                                                    containerColor = RaahiGlass,
+                                                    contentColor = RaahiText
                                                 )
                                             ) {
                                                 Icon(
@@ -354,7 +346,7 @@ fun MyGarageScreen(
                                                     text = "Add Another Vehicle",
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontSize = 13.sp,
-                                                    color = TextPrimary
+                                                    color = RaahiText
                                                 )
                                             }
                                         }
@@ -387,12 +379,12 @@ fun MyGarageScreen(
     vehicleToRemove?.let { vehicle ->
         AlertDialog(
             onDismissRequest = { vehicleToRemove = null },
-            containerColor = CardSurface,
+            containerColor = RaahiBg2,
             shape = RoundedCornerShape(16.dp),
             title = {
                 Text(
                     text = "Remove Vehicle?",
-                    color = TextPrimary,
+                    color = RaahiText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                 )
@@ -400,7 +392,7 @@ fun MyGarageScreen(
             text = {
                 Text(
                     text = "Are you sure you want to remove ${vehicle.brand} ${vehicle.model} (${vehicle.registrationNumber}) from your garage?",
-                    color = TextSecondary,
+                    color = RaahiTextDim,
                     fontSize = 13.5.sp,
                 )
             },
@@ -423,7 +415,7 @@ fun MyGarageScreen(
                     onClick = { vehicleToRemove = null },
                     modifier = Modifier.height(40.dp)
                 ) {
-                    Text("Cancel", color = TextSecondary, fontWeight = FontWeight.Medium)
+                    Text("Cancel", color = RaahiTextDim, fontWeight = FontWeight.Medium)
                 }
             },
         )
@@ -451,8 +443,8 @@ private fun EmptyGarageView(onAddVehicle: () -> Unit) {
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFFF3E0))
-                    .border(1.dp, Color(0xFFFFE0B2), CircleShape),
+                    .background(BrandOrange.copy(alpha = 0.14f))
+                    .border(1.dp, BrandOrange.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -467,13 +459,13 @@ private fun EmptyGarageView(onAddVehicle: () -> Unit) {
                 text = "Your Garage is Empty",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary,
+                color = RaahiText,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "Add your car or motorcycle to track odometer, car health, and service history.",
                 fontSize = 13.sp,
-                color = TextSecondary,
+                color = RaahiTextDim,
                 textAlign = TextAlign.Center,
                 lineHeight = 18.sp,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -481,7 +473,7 @@ private fun EmptyGarageView(onAddVehicle: () -> Unit) {
             Spacer(Modifier.height(22.dp))
             Button(
                 onClick = onAddVehicle,
-                colors = ButtonDefaults.buttonColors(containerColor = CharcoalHeader),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandOrange),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.height(46.dp),
             ) {

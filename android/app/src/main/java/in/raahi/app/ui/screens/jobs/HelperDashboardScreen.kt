@@ -60,7 +60,7 @@ fun HelperDashboardScreen(
     }
 
     Surface(Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             RaahiScreenHeader(title = "Helper Dashboard", subtitle = "Earn with Raahi", onBack = onBack)
             val st = s.status
             when {

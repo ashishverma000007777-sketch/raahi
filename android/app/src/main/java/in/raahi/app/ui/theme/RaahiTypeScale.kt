@@ -97,21 +97,21 @@ object RaahiTypeScale {
         lineHeight = 22.sp,
     )
 
-    // Restrained Semantic Colors for Raahi 2.0 Brand Tokens
-    val TextPrimary = Color(0xFF25282D)
-    val TextSecondary = Color(0xFF737D84)
-    val TextMuted = Color(0xFF9AA2A7)
-    val SurfaceElevated = Color(0xFFFFFFFF)
-    val BackgroundSubtle = Color(0xFFF5F6F7)
-    val BorderSubtle = Color(0xFFE3E7E9)
-    val AccentNavy = Color(0xFF17191B)
-    val AccentTeal = Color(0xFFF57C00)
-    val AccentAmber = Color(0xFFF57C00)
-    val AccentSecondaryTeal = Color(0xFFEF6C00)
-    val AccentButton = Color(0xFFEF6C00)
-    val AccentMint = Color(0xFFFFF3E0)
-    val AccentLight = Color(0xFFFFF3E0)
-    val ActionDestructive = Color(0xFFD94343)
-    val StatusOnline = Color(0xFF238765)
-    val StatusWarning = Color(0xFFD97706)
+    // Aurora Obsidian Cockpit Semantic Colors (read by Hub & Legacy Cards)
+    val TextPrimary @androidx.compose.runtime.Composable get() = RaahiText
+    val TextSecondary @androidx.compose.runtime.Composable get() = RaahiTextDim
+    val TextMuted @androidx.compose.runtime.Composable get() = RaahiTextFaint
+    val SurfaceElevated @androidx.compose.runtime.Composable get() = RaahiGlass
+    val BackgroundSubtle @androidx.compose.runtime.Composable get() = RaahiBg
+    val BorderSubtle @androidx.compose.runtime.Composable get() = RaahiBorderSoft
+    val AccentNavy = Color(0xFF0F1420)
+    val AccentTeal = Color(0xFF38BDF8)
+    val AccentAmber = Color(0xFF4F8BFF)
+    val AccentSecondaryTeal = Color(0xFF38BDF8)
+    val AccentButton = Color(0xFF4F8BFF)
+    val AccentMint = Color(0x2638BDF8)
+    val AccentLight = Color(0x264F8BFF)
+    val ActionDestructive = Color(0xFFFB3758)
+    val StatusOnline = Color(0xFF38BDF8)
+    val StatusWarning = Color(0xFFFBBF24)
 }

@@ -3,17 +3,61 @@ package `in`.raahi.app.ui.screens.jobs
 data class ProblemType(
     val id: String,
     val label: String,
+    val subtitle: String,
     val emoji: String,
-    val suggestedReward: Int
+    val suggestedReward: Int,
+    val estimatedRange: String,
 )
 
 val PROBLEM_TYPES = listOf(
-    ProblemType("puncture", "Flat Tyre", "\uD83D\uDEE2\uFE0F", 150),
-    ProblemType("battery", "Battery Issue", "\uD83D\uDD0B", 200),
-    ProblemType("breakdown", "Engine Problem", "\u2699\uFE0F", 300),
-    ProblemType("fuel", "Fuel Delivery", "\u26FD", 200),
-    ProblemType("towing", "Towing", "\uD83D\uDE9B", 400),
-    ProblemType("other", "Other", "\u2753", 100),
+    ProblemType(
+        id = "breakdown",
+        label = "Breakdown",
+        subtitle = "Won’t start, overheating, warning light",
+        emoji = "🚗",
+        suggestedReward = 350,
+        estimatedRange = "₹300 – ₹500",
+    ),
+    ProblemType(
+        id = "puncture",
+        label = "Tyre",
+        subtitle = "Puncture, flat, burst or wheel change",
+        emoji = "🛞",
+        suggestedReward = 325,
+        estimatedRange = "₹250 – ₹400",
+    ),
+    ProblemType(
+        id = "battery",
+        label = "Battery",
+        subtitle = "Jump-start or battery replacement",
+        emoji = "🔋",
+        suggestedReward = 300,
+        estimatedRange = "₹250 – ₹400",
+    ),
+    ProblemType(
+        id = "fuel",
+        label = "Fuel",
+        subtitle = "Ran out of petrol, diesel or CNG",
+        emoji = "⛽",
+        suggestedReward = 200,
+        estimatedRange = "₹150 – ₹300 + fuel",
+    ),
+    ProblemType(
+        id = "towing",
+        label = "Towing",
+        subtitle = "Flatbed or wheel-lift to a garage",
+        emoji = "🚛",
+        suggestedReward = 1200,
+        estimatedRange = "₹900 – ₹1,500",
+    ),
+    ProblemType(
+        id = "other",
+        label = "Other mechanical",
+        subtitle = "Clutch, brakes, lockout and more",
+        emoji = "⚙️",
+        suggestedReward = 350,
+        estimatedRange = "₹250 – ₹500",
+    ),
 )
 
-val QUICK_PRICES = listOf(50, 100, 150, 200, 300, 500)
+val QUICK_PRICES = listOf(150, 250, 350, 500, 800, 1200)

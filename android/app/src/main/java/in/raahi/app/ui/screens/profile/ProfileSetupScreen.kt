@@ -1,36 +1,110 @@
 package `in`.raahi.app.ui.screens.profile
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.BusinessCenter
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.RadioButtonChecked
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import `in`.raahi.app.ui.components.RaahiPrimaryButton
-import `in`.raahi.app.ui.components.RaahiStatusPill
-import `in`.raahi.app.ui.theme.*
+import `in`.raahi.app.data.CityCatalogue
+import `in`.raahi.app.ui.components.FuturisticHudBackdrop
+import `in`.raahi.app.ui.theme.RaahiBg
+import `in`.raahi.app.ui.theme.RaahiBodyFont
+import `in`.raahi.app.ui.theme.RaahiBorder
+import `in`.raahi.app.ui.theme.RaahiBorderSoft
+import `in`.raahi.app.ui.theme.RaahiBrandGradient
+import `in`.raahi.app.ui.theme.RaahiCyanGradient
+import `in`.raahi.app.ui.theme.RaahiDisplayFont
+import `in`.raahi.app.ui.theme.RaahiGlass
+import `in`.raahi.app.ui.theme.RaahiHudCyan
+import `in`.raahi.app.ui.theme.RaahiIsDark
+import `in`.raahi.app.ui.theme.RaahiOrange
+import `in`.raahi.app.ui.theme.RaahiRed
+import `in`.raahi.app.ui.theme.RaahiText
+import `in`.raahi.app.ui.theme.RaahiTextDim
+import `in`.raahi.app.ui.theme.RaahiTextFaint
 
+private data class RoleOption(
+    val key: String,
+    val label: String,
+    val icon: ImageVector,
+)
+
+private val ROLE_OPTIONS = listOf(
+    RoleOption("CUSTOMER", "Customer", Icons.Outlined.DirectionsCar),
+    RoleOption("HELPER", "Helper", Icons.Outlined.Build),
+    RoleOption("VEHICLE_OWNER", "Vehicle owner", Icons.Outlined.Key),
+    RoleOption("DRIVER", "Driver", Icons.Outlined.RadioButtonChecked),
+    RoleOption("TRAVEL_AGENT", "Travel agent", Icons.Outlined.BusinessCenter),
+)
+
+private val FUEL_PILLS = listOf("Petrol", "CNG")
+
+/**
+ * Futuristic 2-Step Profile Setup.
+ */
 @Composable
 fun ProfileSetupScreen(
     onDone: () -> Unit,
@@ -38,315 +112,476 @@ fun ProfileSetupScreen(
     onBack: (() -> Unit)? = null,
     viewModel: ProfileSetupViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("raahi_profile_extras", Context.MODE_PRIVATE) }
+    val isDark = RaahiIsDark
+
     val state by viewModel.state.collectAsState()
     val prefill by viewModel.prefill.collectAsState()
+
+    var step by remember { mutableIntStateOf(1) }
+    var localError by remember { mutableStateOf<String?>(null) }
+
     var name by remember { mutableStateOf("") }
-    var vehicleType by remember { mutableStateOf("") }
-    var vehicleReg by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf("VEHICLE_OWNER") }
+    var email by remember { mutableStateOf(prefs.getString("email", "").orEmpty()) }
+    var selectedRoles by remember {
+        mutableStateOf(
+            prefs.getStringSet("selected_roles", setOf("CUSTOMER", "VEHICLE_OWNER"))
+                ?.toSet()
+                ?.ifEmpty { setOf("VEHICLE_OWNER") }
+                ?: setOf("CUSTOMER", "VEHICLE_OWNER")
+        )
+    }
     var agencyName by remember { mutableStateOf("") }
+
+    var city by remember { mutableStateOf(prefs.getString("city", "Mohali, Punjab").orEmpty()) }
+    var showCityMenu by remember { mutableStateOf(false) }
+    var emergencyName by remember { mutableStateOf(prefs.getString("emergency_name", "").orEmpty()) }
+    var emergencyPhone by remember { mutableStateOf(prefs.getString("emergency_phone", "").orEmpty()) }
+    var vehicleModel by remember { mutableStateOf("") }
+    var vehicleYear by remember { mutableStateOf(prefs.getString("vehicle_year", "2024").orEmpty()) }
+    var vehicleReg by remember { mutableStateOf("") }
+    var selectedFuel by remember { mutableStateOf(prefs.getString("vehicle_fuel", "Petrol").orEmpty()) }
 
     LaunchedEffect(Unit) { viewModel.loadForEdit() }
     LaunchedEffect(prefill) {
         prefill?.let { user ->
-            name = user.name.orEmpty()
-            vehicleType = user.vehicleType.orEmpty()
-            vehicleReg = user.vehicleReg.orEmpty()
-            agencyName = user.agencyName.orEmpty()
+            if (!user.name.isNullOrBlank()) name = user.name
+            if (!user.vehicleType.isNullOrBlank()) vehicleModel = user.vehicleType
+            if (!user.vehicleReg.isNullOrBlank()) vehicleReg = user.vehicleReg
+            if (!user.agencyName.isNullOrBlank()) agencyName = user.agencyName
             val r = user.role.uppercase()
-            selectedRole = when {
+            val mapped = when {
                 r == "TRAVEL_AGENT" -> "TRAVEL_AGENT"
+                r in listOf("HELPER", "MECHANIC") -> "HELPER"
                 r in listOf("VEHICLE_OWNER", "OWNER") -> "VEHICLE_OWNER"
+                r == "CUSTOMER" -> "CUSTOMER"
                 else -> "DRIVER"
             }
+            if (mapped !in selectedRoles) selectedRoles = selectedRoles + mapped
         }
     }
 
     LaunchedEffect(state) {
-        if (state is ProfileSetupState.Saved) onDone()
+        if (state is ProfileSetupState.Saved) {
+            prefs.edit()
+                .putString("email", email.trim())
+                .putStringSet("selected_roles", selectedRoles)
+                .putString("city", city.trim())
+                .putString("emergency_name", emergencyName.trim())
+                .putString("emergency_phone", emergencyPhone.trim())
+                .putString("vehicle_year", vehicleYear.trim())
+                .putString("vehicle_fuel", selectedFuel)
+                .apply()
+            onDone()
+        }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = RaahiBg
-    ) {
+    fun primaryRoleFromSelection(): String = when {
+        "TRAVEL_AGENT" in selectedRoles -> "TRAVEL_AGENT"
+        "VEHICLE_OWNER" in selectedRoles -> "VEHICLE_OWNER"
+        "HELPER" in selectedRoles -> "DRIVER"
+        "DRIVER" in selectedRoles -> "DRIVER"
+        else -> "VEHICLE_OWNER"
+    }
+
+    val isSaving = state is ProfileSetupState.Saving
+
+    Box(modifier = Modifier.fillMaxSize().background(RaahiBg)) {
+        FuturisticHudBackdrop()
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
-            if (isEditing && onBack != null) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "Back",
-                        tint = RaahiText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-            } else {
-                Spacer(Modifier.height(16.dp))
-            }
-
-            // Floating Header Card matching reference-image.jpg
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, RaahiBorderSoft),
-                shadowElevation = 2.dp,
-            ) {
-                Column(
+            // Top bar + glowing progress bar
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    RaahiStatusPill(
-                        label = if (isEditing) "PROFILE SETTINGS" else "PROFILE SETUP",
-                        tint = RaahiOrange
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = if (isEditing) "Edit your profile" else "Let's set up your profile",
-                        color = RaahiText,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = RaahiDisplayFont,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Mechanics and helpers will see this when they respond to your requests.",
-                        color = RaahiTextDim,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                localError = null
+                                if (step == 2) step = 1 else onBack?.invoke()
+                            }
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = RaahiText)
+                        }
+                        Column {
+                            Text(
+                                text = if (step == 1) {
+                                    if (isEditing) "Edit profile" else "Set up your profile"
+                                } else {
+                                    "Vehicle & emergency"
+                                },
+                                color = RaahiText,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = RaahiDisplayFont,
+                            )
+                            Text(
+                                text = if (step == 1) "01 // DRIVER IDENTITY" else "02 // TELEMETRY & SOS",
+                                color = RaahiHudCyan,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.8.sp,
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(RaahiBorderSoft)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (step == 1) 0.5f else 1f)
+                            .height(3.dp)
+                            .background(RaahiCyanGradient)
                     )
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            // Form Fields inside a sleek floating card
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, RaahiBorderSoft),
-                shadowElevation = 2.dp,
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // 1. Name Box
+                if (step == 1) {
+                    // Orbital Avatar Ring
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(98.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(90.dp)
+                                    .align(Alignment.Center)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0xFF0E1A33) else Color(0xFFE7EFFA))
+                                    .border(
+                                        1.5.dp,
+                                        Brush.linearGradient(listOf(RaahiHudCyan, RaahiOrange)),
+                                        CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PersonOutline,
+                                    contentDescription = null,
+                                    tint = RaahiHudCyan,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .align(Alignment.BottomEnd)
+                                    .clip(CircleShape)
+                                    .background(RaahiBrandGradient)
+                                    .border(2.dp, RaahiBg, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.PhotoCamera, contentDescription = "Add photo", tint = Color.White, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Your Name", fontSize = 13.sp) },
-                        placeholder = { Text("e.g. Ramesh Kumar", color = RaahiTextFaint, fontSize = 13.5.sp) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = null,
-                                tint = RaahiOrange,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
+                        onValueChange = { localError = null; name = it },
+                        label = { Text("Full name", fontSize = 13.sp) },
+                        placeholder = { Text("Harpreet Singh", color = RaahiTextFaint) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                         shape = RoundedCornerShape(14.dp),
+                        colors = futuristicFieldColors(active = true),
                         modifier = Modifier.fillMaxWidth(),
-                        colors = profileFieldColors(),
                     )
 
-                    // 2. Role Selection
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Choose Your Role",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = RaahiText
-                        )
-                        val roles = listOf(
-                            Triple("VEHICLE_OWNER", "Vehicle Owner", "Posts personal vehicle trips"),
-                            Triple("DRIVER", "Driver", "Finds available trips & applies for them"),
-                            Triple("TRAVEL_AGENT", "Travel Agent", "Posts commercial trips & manages drivers")
-                        )
-                        roles.forEach { (roleKey, title, desc) ->
-                            val isSelected = selectedRole == roleKey
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedRole = roleKey },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) RaahiOrange.copy(alpha = 0.08f) else Color(0xFFF9FAFB),
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) RaahiOrange else RaahiBorderSoft
-                                ),
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email (optional)", fontSize = 13.sp) },
+                        placeholder = { Text("name@example.com", color = RaahiTextFaint) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = futuristicFieldColors(active = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Spacer(Modifier.height(22.dp))
+
+                    Text(
+                        text = "How will you use Raahi?",
+                        color = RaahiText,
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = RaahiDisplayFont,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Pick all that apply. Roles can be adjusted anytime.",
+                        color = RaahiTextDim,
+                        fontSize = 13.sp,
+                        fontFamily = RaahiBodyFont,
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    val rows = ROLE_OPTIONS.chunked(2)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Row(
+                                pair.forEach { option ->
+                                    val selected = option.key in selectedRoles
+                                    RoleChipCard(
+                                        option = option,
+                                        selected = selected,
+                                        onClick = {
+                                            selectedRoles = if (selected) {
+                                                if (selectedRoles.size > 1) selectedRoles - option.key else selectedRoles
+                                            } else {
+                                                selectedRoles + option.key
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    if ("TRAVEL_AGENT" in selectedRoles) {
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedTextField(
+                            value = agencyName,
+                            onValueChange = { agencyName = it },
+                            label = { Text("Agency / Fleet name", fontSize = 13.sp) },
+                            placeholder = { Text("e.g. Punjab Highway Travels", color = RaahiTextFaint) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = futuristicFieldColors(active = false),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = city,
+                            onValueChange = { city = it },
+                            label = { Text("Operating City", fontSize = 13.sp) },
+                            trailingIcon = {
+                                IconButton(onClick = { showCityMenu = true }) {
+                                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Choose city", tint = RaahiHudCyan)
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = futuristicFieldColors(active = false),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        DropdownMenu(expanded = showCityMenu, onDismissRequest = { showCityMenu = false }) {
+                            CityCatalogue.CITIES.take(12).forEach { c ->
+                                DropdownMenuItem(
+                                    text = { Text("${c.name}, ${c.state}") },
+                                    onClick = {
+                                        city = "${c.name}, ${c.state}"
+                                        showCityMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+
+                    Text("Emergency SOS contact", color = RaahiText, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, fontFamily = RaahiDisplayFont)
+                    Spacer(Modifier.height(2.dp))
+                    Text("Notified automatically when SOS beacon is triggered.", color = RaahiTextDim, fontSize = 13.sp)
+
+                    Spacer(Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = emergencyName,
+                        onValueChange = { emergencyName = it },
+                        label = { Text("Contact name", fontSize = 13.sp) },
+                        placeholder = { Text("Simran Kaur", color = RaahiTextFaint) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = futuristicFieldColors(active = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = emergencyPhone,
+                        onValueChange = { emergencyPhone = it },
+                        label = { Text("Contact number", fontSize = 13.sp) },
+                        placeholder = { Text("+91 98140 22671", color = RaahiTextFaint) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = futuristicFieldColors(active = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Spacer(Modifier.height(22.dp))
+
+                    Text("Primary vehicle", color = RaahiText, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, fontFamily = RaahiDisplayFont)
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = vehicleModel,
+                            onValueChange = { vehicleModel = it },
+                            label = { Text("Model", fontSize = 13.sp) },
+                            placeholder = { Text("Maruti Suzuki Dzire", color = RaahiTextFaint) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = futuristicFieldColors(active = false),
+                            modifier = Modifier.weight(1.5f),
+                        )
+                        OutlinedTextField(
+                            value = vehicleYear,
+                            onValueChange = { vehicleYear = it.filter(Char::isDigit).take(4) },
+                            label = { Text("Year", fontSize = 13.sp) },
+                            placeholder = { Text("2024", color = RaahiTextFaint) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = futuristicFieldColors(active = false),
+                            modifier = Modifier.weight(0.9f),
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = vehicleReg,
+                            onValueChange = { vehicleReg = it.uppercase() },
+                            label = { Text("Registration", fontSize = 13.sp) },
+                            placeholder = { Text("PB 65 AK 4821", color = RaahiTextFaint) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = futuristicFieldColors(active = false),
+                            modifier = Modifier.weight(1.25f),
+                        )
+
+                        Row(
+                            modifier = Modifier.weight(1f).padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            FUEL_PILLS.forEach { fuel ->
+                                val active = selectedFuel.equals(fuel, ignoreCase = true)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (active) Color(0xFF00E5FF).copy(alpha = 0.22f) else RaahiGlass,
+                                    border = BorderStroke(1.dp, if (active) RaahiHudCyan else RaahiBorder),
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        .weight(1f)
+                                        .height(50.dp)
+                                        .clickable { selectedFuel = fuel },
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .background(
-                                                if (isSelected) RaahiOrange else Color(0xFFE5E7EB),
-                                                CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        val icon = when (roleKey) {
-                                            "VEHICLE_OWNER" -> Icons.Outlined.DirectionsCar
-                                            "TRAVEL_AGENT" -> Icons.Outlined.BusinessCenter
-                                            else -> Icons.Outlined.Person
-                                        }
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                            tint = if (isSelected) Color.White else RaahiTextDim,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            text = title,
+                                            text = fuel,
+                                            color = if (active) RaahiHudCyan else RaahiTextDim,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            color = if (isSelected) RaahiOrange else RaahiText
-                                        )
-                                        Text(
-                                            text = desc,
-                                            fontSize = 11.5.sp,
-                                            color = RaahiTextDim
-                                        )
-                                    }
-
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.CheckCircle,
-                                            contentDescription = null,
-                                            tint = RaahiOrange,
-                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
                             }
                         }
                     }
+                }
 
-                    // 3. Conditional Fields Based on Role
-                    if (selectedRole == "TRAVEL_AGENT") {
-                        OutlinedTextField(
-                            value = agencyName,
-                            onValueChange = { agencyName = it },
-                            label = { Text("Agency / Fleet Name", fontSize = 13.sp) },
-                            placeholder = { Text("e.g. Royal Travels Pvt Ltd", color = RaahiTextFaint, fontSize = 13.5.sp) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.BusinessCenter,
-                                    contentDescription = null,
-                                    tint = RaahiOrange,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = profileFieldColors(),
+                val err = localError ?: (state as? ProfileSetupState.Error)?.message
+                if (err != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = RaahiRed.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, RaahiRed.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = err,
+                            color = RaahiRed,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         )
                     }
+                }
 
-                    // Vehicle Type Box
-                    OutlinedTextField(
-                        value = vehicleType,
-                        onValueChange = { vehicleType = it },
-                        label = { Text(if (selectedRole == "TRAVEL_AGENT") "Primary Fleet Model (Optional)" else "Vehicle Model (Optional)", fontSize = 13.sp) },
-                        placeholder = { Text("e.g. Maruti Swift Dzire", color = RaahiTextFaint, fontSize = 13.5.sp) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.DirectionsCar,
-                                contentDescription = null,
-                                tint = RaahiOrange,
-                                modifier = Modifier.size(20.dp)
-                            )
+                Spacer(Modifier.height(26.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .shadow(14.dp, RoundedCornerShape(16.dp), spotColor = RaahiOrange.copy(alpha = 0.55f))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(RaahiBrandGradient)
+                        .clickable(enabled = !isSaving) {
+                            localError = null
+                            if (step == 1) {
+                                if (name.isBlank()) {
+                                    localError = "Please enter your full name"
+                                } else {
+                                    step = 2
+                                }
+                            } else {
+                                viewModel.save(
+                                    name = name,
+                                    vehicleType = vehicleModel,
+                                    vehicleReg = vehicleReg,
+                                    role = primaryRoleFromSelection(),
+                                    agencyName = agencyName,
+                                )
+                            }
                         },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = profileFieldColors(),
-                    )
-
-                    // Vehicle Registration Box
-                    OutlinedTextField(
-                        value = vehicleReg,
-                        onValueChange = { vehicleReg = it.uppercase() },
-                        label = { Text("Registration Number (Optional)", fontSize = 13.sp) },
-                        placeholder = { Text("e.g. DL 01 AB 1234", color = RaahiTextFaint, fontSize = 13.5.sp) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Badge,
-                                contentDescription = null,
-                                tint = RaahiOrange,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = profileFieldColors(),
-                    )
-
-                    if (state is ProfileSetupState.Error) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = RaahiRed.copy(alpha = 0.08f),
-                            border = BorderStroke(1.dp, RaahiRed.copy(alpha = 0.25f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = (state as ProfileSetupState.Error).message,
-                                color = RaahiRed,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-
-                    // Action Button
-                    RaahiPrimaryButton(
-                        text = if (isEditing) "Save Changes" else "Continue",
-                        onClick = { viewModel.save(name, vehicleType, vehicleReg, selectedRole, agencyName) },
-                        enabled = state !is ProfileSetupState.Saving,
-                        loading = state is ProfileSetupState.Saving,
-                    )
-
-                    if (!isEditing) {
-                        TextButton(
-                            onClick = { viewModel.saveRoleOnly(selectedRole, onDone) },
-                            modifier = Modifier.fillMaxWidth().height(44.dp)
-                        ) {
-                            Text("Skip for now", color = RaahiTextDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        }
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
+                    } else {
+                        Text(
+                            text = if (step == 1) "Continue" else if (isEditing) "Save Changes" else "Initialize Cockpit",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = RaahiDisplayFont,
+                            color = Color.White,
+                        )
                     }
                 }
             }
@@ -355,14 +590,74 @@ fun ProfileSetupScreen(
 }
 
 @Composable
-private fun profileFieldColors() = OutlinedTextFieldDefaults.colors(
+private fun RoleChipCard(
+    option: RoleOption,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = RaahiIsDark
+    val bg = if (selected) {
+        if (isDark) Color(0xFF142744) else Color(0xFFFFEFE5)
+    } else {
+        RaahiGlass
+    }
+    val border = if (selected) RaahiHudCyan else RaahiBorder
+
+    Surface(
+        modifier = modifier
+            .height(54.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, border),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = option.icon,
+                contentDescription = null,
+                tint = if (selected) RaahiHudCyan else RaahiTextDim,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = option.label,
+                color = RaahiText,
+                fontSize = 13.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(19.dp)
+                        .clip(CircleShape)
+                        .background(RaahiHudCyan),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF050811), modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun futuristicFieldColors(active: Boolean) = OutlinedTextFieldDefaults.colors(
     focusedTextColor = RaahiText,
     unfocusedTextColor = RaahiText,
-    focusedBorderColor = RaahiOrange,
-    unfocusedBorderColor = RaahiBorderSoft,
-    focusedLabelColor = RaahiOrange,
-    unfocusedLabelColor = RaahiTextDim,
-    focusedContainerColor = Color(0xFFF9FAFB),
-    unfocusedContainerColor = Color(0xFFF9FAFB),
-    cursorColor = RaahiOrange,
+    focusedBorderColor = RaahiHudCyan,
+    unfocusedBorderColor = if (active) RaahiHudCyan.copy(alpha = 0.65f) else RaahiBorder,
+    focusedLabelColor = RaahiHudCyan,
+    unfocusedLabelColor = if (active) RaahiHudCyan else RaahiTextDim,
+    focusedContainerColor = RaahiGlass,
+    unfocusedContainerColor = RaahiGlass,
+    cursorColor = RaahiHudCyan,
 )

@@ -117,113 +117,145 @@ fun ProfileScreen(
 
     LaunchedEffect(signedOut) { if (signedOut) onSignedOut() }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
-                when (val s = state) {
-                    is ProfileUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = RaahiOrange) }
-                    is ProfileUiState.Error -> Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
+    Box(modifier = Modifier.fillMaxSize().background(RaahiBg)) {
+        FuturisticHudBackdrop()
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (val s = state) {
+                is ProfileUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = RaahiElectricLime) }
+                is ProfileUiState.Error -> Column(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .verticalScroll(scrollState)
+                ) {
+                    OfflineStatusBanner(
+                        message = s.message,
+                        onRetry = viewModel::load,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    ProfileHeader(onBack, null, onEditProfile)
+                    StatsRow(null)
+                    SubTabBar(tab) { tab = it }
+                    Spacer(Modifier.height(16.dp))
+                    when (tab) {
+                        ProfileSubTab.CAR_HEALTH -> CarHealthTab(
+                            state = carHealthState, onSetupVehicle = onSetupVehicle, onEditVehicle = onEditVehicle,
+                            onServiceHistory = onServiceHistory, onUpdateOdometer = carHealthViewModel::updateOdometer,
+                            odometerError = odometerError, onClearOdometerError = carHealthViewModel::clearOdometerError,
+                            onRetry = carHealthViewModel::load
+                        )
+                        ProfileSubTab.PROFILE -> ProfileTab(
+                            user = null,
+                            vehicle = (carHealthState as? CarHealthUiState.Loaded)?.vehicle,
+                            onEditProfile = onEditProfile,
+                            onEditVehicle = onEditVehicle,
+                            onMyGarage = onMyGarage,
+                            onServiceHistory = onServiceHistory,
+                            onSignOut = viewModel::signOut,
+                            onHelper = onHelper,
+                            onEarnWithRaahi = onEarnWithRaahi,
+                            onNotifications = onNotifications,
+                            onPayments = onPayments,
+                            onPostTrip = onPostTrip,
+                            onMyTrips = onMyTrips,
+                            onTripHistory = onTripHistory,
+                            onDriverTrips = onDriverTrips,
+                            onExploreIntercity = onExploreIntercity,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    RaahiBottomDockSpacer()
+                }
+                is ProfileUiState.Loaded -> Column(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .verticalScroll(scrollState)
+                ) {
+                    if (s.errorMessage != null) {
                         OfflineStatusBanner(
-                            message = s.message,
+                            message = s.errorMessage,
                             onRetry = viewModel::load,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
-                        ProfileHeader(onBack, null, onEditProfile)
-                        StatsRow(null)
-                        SubTabBar(tab) { tab = it }
-                        Spacer(Modifier.height(16.dp))
-                        when (tab) {
-                            ProfileSubTab.CAR_HEALTH -> CarHealthTab(
-                                state = carHealthState, onSetupVehicle = onSetupVehicle, onEditVehicle = onEditVehicle,
-                                onServiceHistory = onServiceHistory, onUpdateOdometer = carHealthViewModel::updateOdometer,
-                                odometerError = odometerError, onClearOdometerError = carHealthViewModel::clearOdometerError,
-                                onRetry = carHealthViewModel::load
-                            )
-                            ProfileSubTab.PROFILE -> ProfileTab(
-                                user = null,
-                                vehicle = (carHealthState as? CarHealthUiState.Loaded)?.vehicle,
-                                onEditProfile = onEditProfile,
-                                onEditVehicle = onEditVehicle,
-                                onMyGarage = onMyGarage,
-                                onServiceHistory = onServiceHistory,
-                                onSignOut = viewModel::signOut,
-                                onHelper = onHelper,
-                                onEarnWithRaahi = onEarnWithRaahi,
-                                onNotifications = onNotifications,
-                                onPayments = onPayments,
-                                onPostTrip = onPostTrip,
-                                onMyTrips = onMyTrips,
-                                onTripHistory = onTripHistory,
-                                onDriverTrips = onDriverTrips,
-                                onExploreIntercity = onExploreIntercity,
-                            )
-                        }
-                        Spacer(Modifier.height(24.dp))
                     }
-                    is ProfileUiState.Loaded -> Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
-                        if (s.errorMessage != null) {
-                            OfflineStatusBanner(
-                                message = s.errorMessage,
-                                onRetry = viewModel::load,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
-                        }
-                        ProfileHeader(onBack, s.user, onEditProfile)
-                        StatsRow(s.user)
-                        SubTabBar(tab) { tab = it }
-                        Spacer(Modifier.height(16.dp))
-                        when (tab) {
-                            ProfileSubTab.CAR_HEALTH -> CarHealthTab(
-                                state = carHealthState, onSetupVehicle = onSetupVehicle, onEditVehicle = onEditVehicle,
-                                onServiceHistory = onServiceHistory, onUpdateOdometer = carHealthViewModel::updateOdometer,
-                                odometerError = odometerError, onClearOdometerError = carHealthViewModel::clearOdometerError,
-                                onRetry = carHealthViewModel::load
-                            )
-                            ProfileSubTab.PROFILE -> ProfileTab(
-                                user = s.user,
-                                vehicle = (carHealthState as? CarHealthUiState.Loaded)?.vehicle,
-                                onEditProfile = onEditProfile,
-                                onEditVehicle = onEditVehicle,
-                                onMyGarage = onMyGarage,
-                                onServiceHistory = onServiceHistory,
-                                onSignOut = viewModel::signOut,
-                                onHelper = onHelper,
-                                onEarnWithRaahi = onEarnWithRaahi,
-                                onNotifications = onNotifications,
-                                onPayments = onPayments,
-                                onPostTrip = onPostTrip,
-                                onMyTrips = onMyTrips,
-                                onTripHistory = onTripHistory,
-                                onDriverTrips = onDriverTrips,
-                                onExploreIntercity = onExploreIntercity,
-                            )
-                        }
-                        Spacer(Modifier.height(24.dp))
+                    ProfileHeader(onBack, s.user, onEditProfile)
+                    StatsRow(s.user)
+                    SubTabBar(tab) { tab = it }
+                    Spacer(Modifier.height(16.dp))
+                    when (tab) {
+                        ProfileSubTab.CAR_HEALTH -> CarHealthTab(
+                            state = carHealthState, onSetupVehicle = onSetupVehicle, onEditVehicle = onEditVehicle,
+                            onServiceHistory = onServiceHistory, onUpdateOdometer = carHealthViewModel::updateOdometer,
+                            odometerError = odometerError, onClearOdometerError = carHealthViewModel::clearOdometerError,
+                            onRetry = carHealthViewModel::load
+                        )
+                        ProfileSubTab.PROFILE -> ProfileTab(
+                            user = s.user,
+                            vehicle = (carHealthState as? CarHealthUiState.Loaded)?.vehicle,
+                            onEditProfile = onEditProfile,
+                            onEditVehicle = onEditVehicle,
+                            onMyGarage = onMyGarage,
+                            onServiceHistory = onServiceHistory,
+                            onSignOut = viewModel::signOut,
+                            onHelper = onHelper,
+                            onEarnWithRaahi = onEarnWithRaahi,
+                            onNotifications = onNotifications,
+                            onPayments = onPayments,
+                            onPostTrip = onPostTrip,
+                            onMyTrips = onMyTrips,
+                            onTripHistory = onTripHistory,
+                            onDriverTrips = onDriverTrips,
+                            onExploreIntercity = onExploreIntercity,
+                        )
                     }
+                    Spacer(Modifier.height(16.dp))
+                    RaahiBottomDockSpacer()
                 }
             }
-            RaahiBottomNavBar(current = RaahiTab.PROFILE, onSelect = onNavigateTab)
+
+            RaahiBottomNavBar(
+                current = RaahiTab.PROFILE,
+                onSelect = onNavigateTab,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }
 
 @Composable
 private fun ProfileHeader(onBack: () -> Unit, user: UserDto?, onEdit: () -> Unit) {
+    val isDark = RaahiIsDark
+    val limeAccent = if (isDark) RaahiElectricLime else RaahiLimeDark
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF008BA3)
     Column(Modifier.padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = RaahiText) }
-            Text("My Profile", color = RaahiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = RaahiDisplayFont, modifier = Modifier.weight(1f))
-            IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit profile", tint = RaahiTextDim, modifier = Modifier.size(19.dp)) }
+            Column(Modifier.weight(1f)) {
+                Text("DRIVER PASSPORT", color = limeAccent, fontSize = 9.5.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Cockpit Profile", color = RaahiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = RaahiDisplayFont)
+            }
+            Surface(
+                modifier = Modifier.clickable(onClick = onEdit),
+                shape = RoundedCornerShape(10.dp),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
+            ) {
+                Box(Modifier.padding(8.dp)) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Edit profile", tint = cyanAccent, modifier = Modifier.size(17.dp))
+                }
+            }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+        // Holographic Passport Card
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(elevation = RaahiCardElevation, shape = RaahiCardShape, spotColor = Color(0x0C000000))
+                .shadow(elevation = if (isDark) 10.dp else 3.dp, shape = RoundedCornerShape(22.dp), spotColor = cyanAccent.copy(alpha = 0.25f))
                 .clickable(onClick = onEdit),
-            shape = RaahiCardShape,
-            color = RaahiCardBg,
-            border = BorderStroke(1.dp, RaahiBorderSoft)
+            shape = RoundedCornerShape(22.dp),
+            color = if (isDark) Color(0xFF111624) else Color.White,
+            border = BorderStroke(1.dp, if (isDark) RaahiGlassBorderBrush else androidx.compose.ui.graphics.SolidColor(RaahiBorder))
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -231,21 +263,22 @@ private fun ProfileHeader(onBack: () -> Unit, user: UserDto?, onEdit: () -> Unit
             ) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
-                        .background(RaahiOrange, CircleShape),
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(RaahiLimeGradient),
                     contentAlignment = Alignment.Center
                 ) {
                     val initial = user?.name?.trim()?.takeIf { it.isNotBlank() }?.firstOrNull()?.uppercaseChar()?.toString() ?: "R"
-                    Text(initial, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, fontFamily = RaahiDisplayFont)
+                    Text(initial, color = RaahiLimeInk, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, fontFamily = RaahiDisplayFont)
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = user?.name?.trim()?.takeIf { it.isNotBlank() } ?: "Raahi User",
+                            text = user?.name?.trim()?.takeIf { it.isNotBlank() } ?: "Raahi Driver",
                             color = RaahiText,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
                             fontFamily = RaahiDisplayFont
                         )
                         if (user?.isVerified == true) {
@@ -253,7 +286,7 @@ private fun ProfileHeader(onBack: () -> Unit, user: UserDto?, onEdit: () -> Unit
                             Icon(
                                 imageVector = Icons.Filled.Verified,
                                 contentDescription = "Verified",
-                                tint = Color(0xFF388AF6),
+                                tint = RaahiHudCyan,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -262,24 +295,27 @@ private fun ProfileHeader(onBack: () -> Unit, user: UserDto?, onEdit: () -> Unit
                     Text(
                         text = user?.phone?.takeIf { it.isNotBlank() } ?: "--",
                         color = RaahiTextDim,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = RaahiLightOrange,
+                        color = cyanAccent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, cyanAccent.copy(alpha = 0.35f)),
                     ) {
                         Text(
                             text = formatRoleDisplayName(user?.role).uppercase(),
-                            color = RaahiOrange,
+                            color = cyanAccent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 9.5.sp,
-                            letterSpacing = 0.5.sp,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            letterSpacing = 0.7.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = RaahiTextDim, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = limeAccent, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -377,27 +413,19 @@ private fun StatTelemetryItem(value: String, label: String, color: Color, modifi
 
 @Composable
 private fun SubTabBar(current: ProfileSubTab, onSelect: (ProfileSubTab) -> Unit) {
-    var healthPos by remember { mutableStateOf(0f to 0f) }
-    var acctPos by remember { mutableStateOf(0f to 0f) }
-    val target = if (current == ProfileSubTab.CAR_HEALTH) healthPos else acctPos
-    val left by androidx.compose.animation.core.animateFloatAsState(target.first, label = "tabLeft")
-    val width by androidx.compose.animation.core.animateFloatAsState(target.second, label = "tabWidth")
-
-    Column {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth()) {
-                SubTabItem("CAR HEALTH", current == ProfileSubTab.CAR_HEALTH, Modifier.weight(1f).reportPosition { x, w -> healthPos = x to w }) { onSelect(ProfileSubTab.CAR_HEALTH) }
-                SubTabItem("PROFILE", current == ProfileSubTab.PROFILE, Modifier.weight(1f).reportPosition { x, w -> acctPos = x to w }) { onSelect(ProfileSubTab.PROFILE) }
-            }
-            Box(
-                Modifier.align(Alignment.BottomStart)
-                    .offset(x = with(androidx.compose.ui.platform.LocalDensity.current) { left.toDp() })
-                    .width(with(androidx.compose.ui.platform.LocalDensity.current) { width.toDp() })
-                    .height(2.dp)
-                    .background(RaahiBrandGradient)
-            )
-        }
-        HorizontalDivider(color = RaahiBorderSoft, thickness = 1.dp)
+    val isDark = RaahiIsDark
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(RaahiGlass)
+            .border(1.dp, RaahiBorder, RoundedCornerShape(14.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SubTabItem("CAR HEALTH", current == ProfileSubTab.CAR_HEALTH, Modifier.weight(1f)) { onSelect(ProfileSubTab.CAR_HEALTH) }
+        SubTabItem("ACCOUNT & GARAGE", current == ProfileSubTab.PROFILE, Modifier.weight(1f)) { onSelect(ProfileSubTab.PROFILE) }
     }
 }
 
@@ -407,8 +435,23 @@ private fun Modifier.reportPosition(onPlaced: (Float, Float) -> Unit): Modifier 
 
 @Composable
 private fun SubTabItem(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier = modifier.clickable(onClick = onClick).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = if (active) RaahiOrange else RaahiTextDim, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, letterSpacing = 0.4.sp)
+    val isDark = RaahiIsDark
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) (if (isDark) RaahiElectricLime else Color(0xFF0A0D16)) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (active) Color.White else RaahiTextDim,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.5.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            letterSpacing = 0.5.sp,
+        )
     }
 }
 
@@ -579,12 +622,13 @@ private fun MyCarCard(vehicle: VehicleDto, onEdit: () -> Unit, onUpdateOdometer:
                 Spacer(Modifier.weight(1f))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = RaahiLightOrange,
+                    color = RaahiElectricLime.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, RaahiElectricLime.copy(alpha = 0.45f)),
                     modifier = Modifier.clickable(onClick = onUpdateOdometer)
                 ) {
                     Text(
                         text = "Update odometer",
-                        color = RaahiOrange,
+                        color = if (RaahiIsDark) RaahiElectricLime else RaahiLimeDark,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1092,7 +1136,7 @@ private fun ProfileTab(
                         ).forEach { (id, label, icon) ->
                             val active = selectedTheme == id
                             val bgAnim by animateColorAsState(
-                                targetValue = if (active) RaahiOrange else Color.Transparent,
+                                targetValue = if (active) (if (isDark) RaahiElectricLime else Color(0xFF0A0D16)) else Color.Transparent,
                                 animationSpec = tween(200),
                                 label = "themeBg"
                             )
@@ -1106,7 +1150,7 @@ private fun ProfileTab(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(18.dp))
                                     .then(
-                                        if (active) Modifier.shadow(2.dp, RoundedCornerShape(18.dp), spotColor = RaahiOrange.copy(alpha = 0.45f))
+                                        if (active) Modifier.shadow(2.dp, RoundedCornerShape(18.dp), spotColor = RaahiElectricLime.copy(alpha = 0.45f))
                                         else Modifier
                                     )
                                     .background(bgAnim)

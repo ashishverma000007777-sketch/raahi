@@ -158,7 +158,7 @@ fun IntercityTripDetailScreen(
                         // Alerts / Notification banners
                         if (actionError != null) {
                             Surface(
-                                color = Color(0xFFFFECEC),
+                                color = if (RaahiIsDark) Color(0xFF2C1219) else Color(0xFFFFECEC),
                                 shape = RoundedCornerShape(12.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, RaahiSosRed),
                                 modifier = Modifier.fillMaxWidth()
@@ -226,7 +226,7 @@ fun IntercityTripDetailScreen(
                                 ) {
                                     `in`.raahi.app.ui.components.RaahiRideTypeBadge(trip.rideType)
                                     BadgePill(trip.vehicleCategory, RaahiPrimaryTeal, RaahiLightTeal)
-                                    BadgePill(if (trip.tripType == "ROUND_TRIP") "Round Trip" else "One Way", RaahiBlue, Color(0xFFEAF3FF))
+                                    BadgePill(if (trip.tripType == "ROUND_TRIP") "Round Trip" else "One Way", RaahiBlue, if (RaahiIsDark) Color(0xFF162544) else Color(0xFFEAF3FF))
                                     BadgePill(trip.status, if (trip.status == "COMPLETED") RaahiPrimaryTealDark else RaahiPrimaryTeal, RaahiLightTeal)
                                 }
                             }

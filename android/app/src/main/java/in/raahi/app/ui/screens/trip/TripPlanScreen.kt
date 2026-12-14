@@ -228,8 +228,8 @@ fun TripPlanScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = RaahiGlass,
+                    border = BorderStroke(1.dp, RaahiBorder),
                     shadowElevation = 2.dp
                 ) {
                     Column(
@@ -249,7 +249,7 @@ fun TripPlanScreen(
                                     text = "${vehicle.brand} ${vehicle.model}".trim(),
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF1E293B),
+                                    color = RaahiText,
                                     fontFamily = RaahiDisplayFont,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -259,7 +259,7 @@ fun TripPlanScreen(
                                         text = vehicle.variant,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF64748B)
+                                        color = RaahiTextDim
                                     )
                                 }
                             }
@@ -267,8 +267,8 @@ fun TripPlanScreen(
                             // Active vehicle status badge
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFECFDF5),
-                                border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+                                color = if (RaahiIsDark) Color(0xFF0F2638) else if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
+                                border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF1E4A6E) else Color(0xFFBAE6FD))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -279,13 +279,13 @@ fun TripPlanScreen(
                                         modifier = Modifier
                                             .size(6.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFF059669))
+                                            .background(RaahiHudCyan)
                                     )
                                     Text(
                                         text = "TRIP VEHICLE",
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF065F46),
+                                        color = if (RaahiIsDark) RaahiHudCyan else if (RaahiIsDark) RaahiHudCyan else Color(0xFF0369A1),
                                         letterSpacing = 0.5.sp
                                     )
                                 }
@@ -298,7 +298,7 @@ fun TripPlanScreen(
                                 .fillMaxWidth()
                                 .height(100.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFFF8FAFC)),
+                                .background(RaahiGlassStrong),
                             contentAlignment = Alignment.Center
                         ) {
                             VehicleIllustration(
@@ -324,8 +324,8 @@ fun TripPlanScreen(
                                 // Odometer pill
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFFF1F5F9),
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                    color = RaahiGlassStrong,
+                                    border = BorderStroke(1.dp, RaahiBorder)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -335,7 +335,7 @@ fun TripPlanScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.Speed,
                                             contentDescription = null,
-                                            tint = Color(0xFF475569),
+                                            tint = RaahiTextDim,
                                             modifier = Modifier.size(12.dp)
                                         )
                                         val odoStr = if (vehicle.odometerKm > 0) "%,d km".format(vehicle.odometerKm) else "Odo N/A"
@@ -343,7 +343,7 @@ fun TripPlanScreen(
                                             text = odoStr,
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF334155)
+                                            color = RaahiText
                                         )
                                     }
                                 }
@@ -351,8 +351,8 @@ fun TripPlanScreen(
                                 // Fuel pill
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFFFFF7ED),
-                                    border = BorderStroke(1.dp, Color(0xFFFFEDD5))
+                                    color = if (RaahiIsDark) Color(0xFF2B1D12) else Color(0xFFFFF7ED),
+                                    border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF4D321B) else Color(0xFFFFEDD5))
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -369,7 +369,7 @@ fun TripPlanScreen(
                                             text = vehicle.fuelType.uppercase(),
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFC2410C)
+                                            color = if (RaahiIsDark) Color(0xFFFDBA74) else Color(0xFFC2410C)
                                         )
                                     }
                                 }
@@ -383,8 +383,8 @@ fun TripPlanScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
                 shadowElevation = 2.dp
             ) {
                 Column(
@@ -402,7 +402,7 @@ fun TripPlanScreen(
                             text = "Route Waypoints",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E293B)
+                            color = RaahiText
                         )
                         if (state.isResolvingLocation) {
                             Row(
@@ -432,15 +432,15 @@ fun TripPlanScreen(
                         label = { Text("Starting Point / Exact Address", fontSize = 12.sp) },
                         placeholder = { Text("e.g. Sector 37, Chandigarh", color = RaahiTextFaint) },
                         leadingIcon = {
-                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7), modifier = Modifier.size(20.dp))
                         },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = RaahiText,
                             unfocusedTextColor = RaahiText,
                             focusedBorderColor = RaahiOrange,
-                            unfocusedBorderColor = Color(0xFFCBD5E1),
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color(0xFFF8FAFC),
+                            unfocusedBorderColor = RaahiBorder,
+                            focusedContainerColor = RaahiGlass,
+                            unfocusedContainerColor = RaahiGlassStrong,
                         ),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true
@@ -453,15 +453,15 @@ fun TripPlanScreen(
                     ) {
                         HorizontalDivider(
                             modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFFE2E8F0)
+                            color = RaahiBorder
                         )
                         Surface(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clickable { viewModel.swapLocations() },
                             shape = CircleShape,
-                            color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            color = RaahiGlass,
+                            border = BorderStroke(1.dp, RaahiBorder),
                             shadowElevation = 1.dp
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -489,9 +489,9 @@ fun TripPlanScreen(
                             focusedTextColor = RaahiText,
                             unfocusedTextColor = RaahiText,
                             focusedBorderColor = RaahiOrange,
-                            unfocusedBorderColor = Color(0xFFCBD5E1),
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color(0xFFF8FAFC),
+                            unfocusedBorderColor = RaahiBorder,
+                            focusedContainerColor = RaahiGlass,
+                            unfocusedContainerColor = RaahiGlassStrong,
                         ),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true
@@ -501,7 +501,7 @@ fun TripPlanScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             "Popular Road Trips:",
-                            color = Color(0xFF64748B),
+                            color = RaahiTextDim,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -512,13 +512,13 @@ fun TripPlanScreen(
                             listOf("Sector 37, Chandigarh", "Manali", "Jaipur", "Agra").forEach { spot ->
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFFF8FAFC),
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    color = RaahiGlassStrong,
+                                    border = BorderStroke(1.dp, RaahiBorder),
                                     modifier = Modifier.clickable { viewModel.onDestinationChanged(spot) }
                                 ) {
                                     Text(
                                         text = spot,
-                                        color = Color(0xFF334155),
+                                        color = RaahiText,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
@@ -534,8 +534,8 @@ fun TripPlanScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
                 shadowElevation = 2.dp
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -568,7 +568,7 @@ fun TripPlanScreen(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(if (state.isCalculatingRoute) RaahiOrange else Color(0xFF22C55E))
+                                        .background(if (state.isCalculatingRoute) RaahiOrange else RaahiHudCyan)
                                 )
                                 Text(
                                     text = if (state.isCalculatingRoute) "Calculating Route..." else "Google Routes Polyline",
@@ -584,39 +584,39 @@ fun TripPlanScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFF8FAFC))
+                            .background(RaahiGlassStrong)
                             .padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceAround,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Distance
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("DISTANCE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), letterSpacing = 0.5.sp)
+                            Text("DISTANCE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim, letterSpacing = 0.5.sp)
                             Spacer(Modifier.height(2.dp))
                             val distText = state.routeDistanceKm?.let { "${String.format(Locale.ROOT, "%.1f", it)} km" } ?: "—"
-                            Text(distText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A))
+                            Text(distText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = RaahiText)
                         }
 
-                        VerticalDivider(Modifier.height(24.dp), color = Color(0xFFCBD5E1))
+                        VerticalDivider(Modifier.height(24.dp), color = RaahiBorder)
 
                         // Duration / ETA
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("DRIVING TIME", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), letterSpacing = 0.5.sp)
+                            Text("DRIVING TIME", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim, letterSpacing = 0.5.sp)
                             Spacer(Modifier.height(2.dp))
                             val etaText = state.routeDurationFormatted ?: "—"
                             Text(etaText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = RaahiOrange)
                         }
 
-                        VerticalDivider(Modifier.height(24.dp), color = Color(0xFFCBD5E1))
+                        VerticalDivider(Modifier.height(24.dp), color = RaahiBorder)
 
                         // Fuel Cost Estimate
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("EST. FUEL", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), letterSpacing = 0.5.sp)
+                            Text("EST. FUEL", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim, letterSpacing = 0.5.sp)
                             Spacer(Modifier.height(2.dp))
                             val fuelText = if (state.estimatedFuelCost != null && state.estimatedFuelLitres != null) {
                                 "₹${state.estimatedFuelCost!!.toInt()} (${state.estimatedFuelLitres}L)"
                             } else "—"
-                            Text(fuelText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF16A34A))
+                            Text(fuelText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7))
                         }
                     }
                 }
@@ -626,8 +626,8 @@ fun TripPlanScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
                 shadowElevation = 2.dp
             ) {
                 Column(
@@ -640,7 +640,7 @@ fun TripPlanScreen(
                         text = "Departure Date & Time",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B)
+                        color = RaahiText
                     )
 
                     Surface(
@@ -648,8 +648,8 @@ fun TripPlanScreen(
                             .fillMaxWidth()
                             .clickable { showDateTimePicker() },
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, if (!state.isDepartureValid) Color(0xFFEF4444) else Color(0xFFCBD5E1))
+                        color = RaahiGlassStrong,
+                        border = BorderStroke(1.dp, if (!state.isDepartureValid) Color(0xFFEF4444) else RaahiBorder)
                     ) {
                         Row(
                             modifier = Modifier
@@ -681,12 +681,12 @@ fun TripPlanScreen(
                                         text = state.departureDateTime.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy • HH:mm", Locale.ENGLISH)),
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F172A)
+                                        color = RaahiText
                                     )
                                     Text(
                                         text = "24-Hour Time Format",
                                         fontSize = 11.sp,
-                                        color = Color(0xFF64748B)
+                                        color = RaahiTextDim
                                     )
                                 }
                             }
@@ -715,8 +715,8 @@ fun TripPlanScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
                 shadowElevation = 2.dp
             ) {
                 Column(
@@ -738,7 +738,7 @@ fun TripPlanScreen(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFE0F2FE)),
+                                    .background(if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -752,7 +752,7 @@ fun TripPlanScreen(
                                 text = "Trip Budget Calculator",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
+                                color = RaahiText
                             )
                         }
 
@@ -765,7 +765,7 @@ fun TripPlanScreen(
                                 "Round Trip",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (state.isRoundTrip) RaahiOrange else Color(0xFF64748B)
+                                color = if (state.isRoundTrip) RaahiOrange else RaahiTextDim
                             )
                             Switch(
                                 checked = state.isRoundTrip,
@@ -773,8 +773,8 @@ fun TripPlanScreen(
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = RaahiOrange,
-                                    uncheckedTrackColor = Color(0xFFE2E8F0),
-                                    uncheckedBorderColor = Color(0xFFCBD5E1)
+                                    uncheckedTrackColor = RaahiBorder,
+                                    uncheckedBorderColor = RaahiBorder
                                 ),
                                 modifier = Modifier.scale(0.85f)
                             )
@@ -801,9 +801,9 @@ fun TripPlanScreen(
                                 focusedTextColor = RaahiText,
                                 unfocusedTextColor = RaahiText,
                                 focusedBorderColor = RaahiOrange,
-                                unfocusedBorderColor = Color(0xFFCBD5E1),
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color(0xFFF8FAFC),
+                                unfocusedBorderColor = RaahiBorder,
+                                focusedContainerColor = RaahiGlass,
+                                unfocusedContainerColor = RaahiGlassStrong,
                             )
                         )
 
@@ -822,9 +822,9 @@ fun TripPlanScreen(
                                 focusedTextColor = RaahiText,
                                 unfocusedTextColor = RaahiText,
                                 focusedBorderColor = RaahiOrange,
-                                unfocusedBorderColor = Color(0xFFCBD5E1),
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color(0xFFF8FAFC),
+                                unfocusedBorderColor = RaahiBorder,
+                                focusedContainerColor = RaahiGlass,
+                                unfocusedContainerColor = RaahiGlassStrong,
                             )
                         )
                     }
@@ -832,8 +832,8 @@ fun TripPlanScreen(
                     // Budget Metrics Grid (2x2)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        color = RaahiGlassStrong,
+                        border = BorderStroke(1.dp, RaahiBorder)
                     ) {
                         Column(
                             modifier = Modifier
@@ -852,19 +852,19 @@ fun TripPlanScreen(
                                         val effective = if (state.isRoundTrip) it * 2.0 else it
                                         "${String.format(Locale.ROOT, "%.1f", effective)} km"
                                     } ?: "—"
-                                    Text(distLabel, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), letterSpacing = 0.5.sp)
-                                    Text(distVal, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A))
+                                    Text(distLabel, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim, letterSpacing = 0.5.sp)
+                                    Text(distVal, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = RaahiText)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("ESTIMATED FUEL", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), letterSpacing = 0.5.sp)
+                                    Text("ESTIMATED FUEL", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim, letterSpacing = 0.5.sp)
                                     val fuelVal = if (state.estimatedFuelLitres != null && state.estimatedFuelCost != null) {
                                         "${state.estimatedFuelLitres} L (₹${state.estimatedFuelCost?.toInt()})"
                                     } else "—"
-                                    Text(fuelVal, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF16A34A))
+                                    Text(fuelVal, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7))
                                 }
                             }
 
-                            HorizontalDivider(color = Color(0xFFE2E8F0))
+                            HorizontalDivider(color = RaahiBorder)
 
                             // Row 2: Toll Cost & Cost per km
                             Row(
@@ -872,7 +872,7 @@ fun TripPlanScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("ESTIMATED TOLLS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), letterSpacing = 0.5.sp)
+                                    Text("ESTIMATED TOLLS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim, letterSpacing = 0.5.sp)
                                     val tollText = if (state.tollAvailable && state.tollCost != null) {
                                         "₹${state.tollCost?.toInt()}"
                                     } else {
@@ -882,20 +882,20 @@ fun TripPlanScreen(
                                         tollText,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (state.tollAvailable) Color(0xFF0284C7) else Color(0xFF94A3B8)
+                                        color = if (state.tollAvailable) Color(0xFF0284C7) else RaahiTextFaint
                                     )
                                     if (!state.tollAvailable) {
                                         Text(
                                             state.tollUnavailableReason ?: "Toll data not provided for this route",
                                             fontSize = 10.sp,
-                                            color = Color(0xFF94A3B8)
+                                            color = RaahiTextFaint
                                         )
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("COST PER KM", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), letterSpacing = 0.5.sp)
+                                    Text("COST PER KM", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim, letterSpacing = 0.5.sp)
                                     val costKmText = state.costPerKm?.let { "₹${String.format(Locale.ROOT, "%.2f", it)}/km" } ?: "—"
-                                    Text(costKmText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A))
+                                    Text(costKmText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = RaahiText)
                                 }
                             }
                         }
@@ -904,8 +904,8 @@ fun TripPlanScreen(
                     // Total Cost Banner
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFECFDF5),
-                        border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+                        color = if (RaahiIsDark) Color(0xFF0F2638) else if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
+                        border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF1E4A6E) else Color(0xFFBAE6FD))
                     ) {
                         Row(
                             modifier = Modifier
@@ -919,13 +919,13 @@ fun TripPlanScreen(
                                     "TOTAL ESTIMATED TRIP COST",
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF065F46),
+                                    color = if (RaahiIsDark) RaahiHudCyan else if (RaahiIsDark) RaahiHudCyan else Color(0xFF0369A1),
                                     letterSpacing = 0.5.sp
                                 )
                                 Text(
                                     if (state.tollAvailable) "Includes fuel & tolls" else "Estimated fuel only (tolls unavailable)",
                                     fontSize = 10.5.sp,
-                                    color = Color(0xFF047857)
+                                    color = if (RaahiIsDark) Color(0xFFBAE6FD) else Color(0xFF0284C7)
                                 )
                             }
                             val totalStr = state.estimatedTotalCost?.let { "₹${it.toInt()}" } ?: "—"
@@ -933,7 +933,7 @@ fun TripPlanScreen(
                                 text = totalStr,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF065F46),
+                                color = if (RaahiIsDark) RaahiHudCyan else if (RaahiIsDark) RaahiHudCyan else Color(0xFF0369A1),
                                 fontFamily = RaahiDisplayFont
                             )
                         }
@@ -945,8 +945,8 @@ fun TripPlanScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
                 shadowElevation = 2.dp
             ) {
                 Column(
@@ -964,7 +964,7 @@ fun TripPlanScreen(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFFFF7ED)),
+                                .background(if (RaahiIsDark) Color(0xFF2B1D12) else Color(0xFFFFF7ED)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -979,12 +979,12 @@ fun TripPlanScreen(
                                 text = "Fuel Range & Stop Planner",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
+                                color = RaahiText
                             )
                             Text(
                                 text = "Live telemetry based on remaining fuel & vehicle mileage",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF64748B)
+                                color = RaahiTextDim
                             )
                         }
                     }
@@ -1009,25 +1009,25 @@ fun TripPlanScreen(
                                 focusedTextColor = RaahiText,
                                 unfocusedTextColor = RaahiText,
                                 focusedBorderColor = RaahiOrange,
-                                unfocusedBorderColor = Color(0xFFCBD5E1),
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color(0xFFF8FAFC),
+                                unfocusedBorderColor = RaahiBorder,
+                                focusedContainerColor = RaahiGlass,
+                                unfocusedContainerColor = RaahiGlassStrong,
                             )
                         )
 
                         Surface(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            color = RaahiGlassStrong,
+                            border = BorderStroke(1.dp, RaahiBorder)
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("ESTIMATED RANGE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), letterSpacing = 0.5.sp)
+                                Text("ESTIMATED RANGE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = RaahiTextDim, letterSpacing = 0.5.sp)
                                 Text(
                                     "${state.remainingFuelRangeKm.toInt()} km",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (state.needsRefuel) Color(0xFFDC2626) else Color(0xFF16A34A)
+                                    color = if (state.needsRefuel) Color(0xFFDC2626) else if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7)
                                 )
                             }
                         }
@@ -1038,8 +1038,8 @@ fun TripPlanScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            color = if (state.needsRefuel) Color(0xFFFFFBEB) else Color(0xFFF0FDF4),
-                            border = BorderStroke(1.dp, if (state.needsRefuel) Color(0xFFFDE68A) else Color(0xFFBBF7D0))
+                            color = if (state.needsRefuel) if (RaahiIsDark) Color(0xFF281F0E) else Color(0xFFFFFBEB) else if (RaahiIsDark) Color(0xFF0F2638) else if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
+                            border = BorderStroke(1.dp, if (state.needsRefuel) if (RaahiIsDark) Color(0xFF4A371F) else Color(0xFFFDE68A) else if (RaahiIsDark) Color(0xFF1E4A6E) else Color(0xFFBAE6FD))
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),
@@ -1049,12 +1049,12 @@ fun TripPlanScreen(
                                 Icon(
                                     imageVector = if (state.needsRefuel) Icons.Filled.Warning else Icons.Filled.CheckCircle,
                                     contentDescription = null,
-                                    tint = if (state.needsRefuel) Color(0xFFD97706) else Color(0xFF16A34A),
+                                    tint = if (state.needsRefuel) Color(0xFFD97706) else if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = state.refuelAdviceMessage!!,
-                                    color = if (state.needsRefuel) Color(0xFF92400E) else Color(0xFF166534),
+                                    color = if (state.needsRefuel) if (RaahiIsDark) Color(0xFFFDE68A) else Color(0xFF92400E) else if (RaahiIsDark) Color(0xFFBAE6FD) else if (RaahiIsDark) RaahiHudCyan else Color(0xFF0369A1),
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp,
                                     fontWeight = FontWeight.Medium
@@ -1069,7 +1069,7 @@ fun TripPlanScreen(
                             "Verified Fuel Stations Along Corridor:",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF475569)
+                            color = RaahiTextDim
                         )
 
                         if (state.isLoadingFuelStations) {
@@ -1078,19 +1078,19 @@ fun TripPlanScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp, color = RaahiOrange)
-                                Text("Indexing fuel stations along corridor...", fontSize = 11.sp, color = Color(0xFF64748B))
+                                Text("Indexing fuel stations along corridor...", fontSize = 11.sp, color = RaahiTextDim)
                             }
                         } else if (state.recommendedFuelStations.isEmpty()) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                color = RaahiGlassStrong,
+                                border = BorderStroke(1.dp, RaahiBorder)
                             ) {
                                 Text(
                                     "No verified fuel stations indexed along this specific highway segment. Fill tank prior to departure.",
                                     fontSize = 11.5.sp,
-                                    color = Color(0xFF64748B),
+                                    color = RaahiTextDim,
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }
@@ -1099,8 +1099,8 @@ fun TripPlanScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFFF8FAFC),
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                    color = RaahiGlassStrong,
+                                    border = BorderStroke(1.dp, RaahiBorder)
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1114,14 +1114,14 @@ fun TripPlanScreen(
                                                 station.name,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF1E293B),
+                                                color = RaahiText,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 "~${station.distanceAlongRouteKm} km into trip • Detour +${station.detourKm} km",
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF64748B)
+                                                color = RaahiTextDim
                                             )
                                         }
                                         OutlinedButton(
@@ -1148,8 +1148,8 @@ fun TripPlanScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
                 shadowElevation = 2.dp
             ) {
                 Column(
@@ -1167,7 +1167,7 @@ fun TripPlanScreen(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFEDE9FE)),
+                                .background(if (RaahiIsDark) Color(0xFF231942) else Color(0xFFEDE9FE)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -1182,12 +1182,12 @@ fun TripPlanScreen(
                                 text = "Alternative Route Comparison",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
+                                color = RaahiText
                             )
                             Text(
                                 text = "Compare genuine routes computed via Google Routes API",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF64748B)
+                                color = RaahiTextDim
                             )
                         }
                     }
@@ -1196,13 +1196,13 @@ fun TripPlanScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            color = RaahiGlassStrong,
+                            border = BorderStroke(1.dp, RaahiBorder)
                         ) {
                             Text(
                                 "Enter a destination above to compute alternative routes.",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF64748B),
+                                color = RaahiTextDim,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -1214,10 +1214,10 @@ fun TripPlanScreen(
                                     .fillMaxWidth()
                                     .clickable { viewModel.selectRoute(index) },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) Color(0xFFFFF7ED) else Color(0xFFF8FAFC),
+                                color = if (isSelected) if (RaahiIsDark) Color(0xFF2B1D12) else Color(0xFFFFF7ED) else RaahiGlassStrong,
                                 border = BorderStroke(
                                     if (isSelected) 1.5.dp else 1.dp,
-                                    if (isSelected) RaahiOrange else Color(0xFFE2E8F0)
+                                    if (isSelected) RaahiOrange else RaahiBorder
                                 )
                             ) {
                                 Column(
@@ -1234,13 +1234,13 @@ fun TripPlanScreen(
                                         // Badge label
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = if (isSelected) RaahiOrange else Color(0xFFE2E8F0)
+                                            color = if (isSelected) RaahiOrange else RaahiBorder
                                         ) {
                                             Text(
                                                 text = route.routeLabel ?: "Route ${index + 1}",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) Color.White else Color(0xFF334155),
+                                                color = if (isSelected) Color.White else RaahiText,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                             )
                                         }
@@ -1265,7 +1265,7 @@ fun TripPlanScreen(
                                                 "${route.distanceKm} km • ${route.formattedEta}",
                                                 fontSize = 14.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF0F172A)
+                                                color = RaahiText
                                             )
                                             val tollNote = if (route.tollAvailable && route.tollCost != null) {
                                                 "Toll: ₹${route.tollCost.toInt()}"
@@ -1275,7 +1275,7 @@ fun TripPlanScreen(
                                             Text(
                                                 tollNote,
                                                 fontSize = 11.5.sp,
-                                                color = Color(0xFF64748B)
+                                                color = RaahiTextDim
                                             )
                                         }
 
@@ -1284,7 +1284,7 @@ fun TripPlanScreen(
                                             "₹$routeFuelCost (Fuel)",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF16A34A)
+                                            color = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7)
                                         )
                                     }
                                 }
@@ -1295,7 +1295,7 @@ fun TripPlanScreen(
                             Text(
                                 "Only 1 primary highway corridor available for this route from Google Routes API.",
                                 fontSize = 11.sp,
-                                color = Color(0xFF94A3B8)
+                                color = RaahiTextFaint
                             )
                         }
                     }
@@ -1306,8 +1306,8 @@ fun TripPlanScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = RaahiGlass,
+                border = BorderStroke(1.dp, RaahiBorder),
                 shadowElevation = 2.dp
             ) {
                 Column(
@@ -1325,7 +1325,7 @@ fun TripPlanScreen(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFFEF3C7)),
+                                .background(if (RaahiIsDark) Color(0xFF2D230E) else Color(0xFFFEF3C7)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -1340,12 +1340,12 @@ fun TripPlanScreen(
                                 text = "Smart Break Suggestions",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
+                                color = RaahiText
                             )
                             Text(
                                 text = "Dhabas, highway rest stops & washrooms along selected route",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF64748B)
+                                color = RaahiTextDim
                             )
                         }
                     }
@@ -1356,19 +1356,19 @@ fun TripPlanScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp, color = RaahiOrange)
-                            Text("Finding rest stops along corridor...", fontSize = 11.sp, color = Color(0xFF64748B))
+                            Text("Finding rest stops along corridor...", fontSize = 11.sp, color = RaahiTextDim)
                         }
                     } else if (state.smartBreaks.isEmpty()) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            color = RaahiGlassStrong,
+                            border = BorderStroke(1.dp, RaahiBorder)
                         ) {
                             Text(
                                 "No verified highway rest stops found along this immediate route segment. Plan scheduled pauses every 2-3 hours.",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF64748B),
+                                color = RaahiTextDim,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -1377,8 +1377,8 @@ fun TripPlanScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                color = RaahiGlassStrong,
+                                border = BorderStroke(1.dp, RaahiBorder)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1395,9 +1395,9 @@ fun TripPlanScreen(
                                             Surface(
                                                 shape = RoundedCornerShape(4.dp),
                                                 color = when (stop.type) {
-                                                    "dhaba" -> Color(0xFFFEF3C7)
-                                                    "toilet" -> Color(0xFFE0F2FE)
-                                                    else -> Color(0xFFF1F5F9)
+                                                    "dhaba" -> if (RaahiIsDark) Color(0xFF2D230E) else Color(0xFFFEF3C7)
+                                                    "toilet" -> if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE)
+                                                    else -> RaahiGlassStrong
                                                 }
                                             ) {
                                                 Text(
@@ -1405,9 +1405,9 @@ fun TripPlanScreen(
                                                     fontSize = 9.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = when (stop.type) {
-                                                        "dhaba" -> Color(0xFF92400E)
-                                                        "toilet" -> Color(0xFF0369A1)
-                                                        else -> Color(0xFF334155)
+                                                        "dhaba" -> if (RaahiIsDark) Color(0xFFFDE68A) else Color(0xFF92400E)
+                                                        "toilet" -> if (RaahiIsDark) RaahiHudCyan else Color(0xFF0369A1)
+                                                        else -> RaahiText
                                                     },
                                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                                 )
@@ -1418,14 +1418,14 @@ fun TripPlanScreen(
                                             stop.name,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1E293B),
+                                            color = RaahiText,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             "~${stop.distanceAlongRouteKm} km into trip • Detour +${stop.detourKm} km",
                                             fontSize = 11.sp,
-                                            color = Color(0xFF64748B)
+                                            color = RaahiTextDim
                                         )
                                     }
 
@@ -1448,7 +1448,7 @@ fun TripPlanScreen(
                         Text(
                             "Stops are suggestions. Tap 'Open in Maps' to inspect locations; stops are never added without confirmation.",
                             fontSize = 10.5.sp,
-                            color = Color(0xFF94A3B8)
+                            color = RaahiTextFaint
                         )
                     }
                 }
@@ -1457,8 +1457,8 @@ fun TripPlanScreen(
             if (state.error != null) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFFEF2F2),
-                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                    color = if (RaahiIsDark) Color(0xFF2C1219) else Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF5C2230) else Color(0xFFFCA5A5)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -1481,7 +1481,7 @@ fun TripPlanScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    disabledContainerColor = Color(0xFFE2E8F0)
+                    disabledContainerColor = RaahiBorder
                 ),
                 contentPadding = PaddingValues()
             ) {
@@ -1492,7 +1492,7 @@ fun TripPlanScreen(
                             if (!state.isSubmitting && state.isDepartureValid && state.destLocationName.isNotBlank()) {
                                 RaahiBrandGradient
                             } else {
-                                androidx.compose.ui.graphics.SolidColor(Color(0xFFCBD5E1))
+                                androidx.compose.ui.graphics.SolidColor(RaahiBorder)
                             },
                             RoundedCornerShape(14.dp)
                         ),

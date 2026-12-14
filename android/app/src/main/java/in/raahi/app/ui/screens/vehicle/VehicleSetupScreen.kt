@@ -138,6 +138,8 @@ fun VehicleSetupScreen(
         Column(
             Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 36.dp)
         ) {

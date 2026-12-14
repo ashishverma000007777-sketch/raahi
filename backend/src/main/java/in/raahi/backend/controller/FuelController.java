@@ -5,8 +5,10 @@ import in.raahi.backend.dto.CommerceDtos.FuelRateDto;
 import in.raahi.backend.entity.FuelRate;
 import in.raahi.backend.exception.ApiException;
 import in.raahi.backend.repository.FuelRateRepository;
+import in.raahi.backend.service.LiveFuelRateSyncService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,18 +22,32 @@ import java.util.stream.Collectors;
 public class FuelController {
 
     private final FuelRateRepository fuelRateRepository;
+    private final LiveFuelRateSyncService liveFuelRateSyncService;
 
     public FuelController(FuelRateRepository fuelRateRepository) {
+        this(fuelRateRepository, null);
+    }
+
+    @Autowired
+    public FuelController(FuelRateRepository fuelRateRepository,
+                          @Autowired(required = false) LiveFuelRateSyncService liveFuelRateSyncService) {
         this.fuelRateRepository = fuelRateRepository;
+        this.liveFuelRateSyncService = liveFuelRateSyncService;
     }
 
     @GetMapping
     public ApiResponse<List<FuelRateDto>> all() {
+        if (liveFuelRateSyncService != null) {
+            liveFuelRateSyncService.refreshIfStale();
+        }
         return ApiResponse.ok(fuelRateRepository.findAll().stream().map(this::toDto).collect(Collectors.toList()));
     }
 
     @GetMapping("/{state}")
     public ApiResponse<FuelRateDto> byState(@PathVariable String state) {
+        if (liveFuelRateSyncService != null) {
+            liveFuelRateSyncService.refreshIfStale();
+        }
         FuelRate rate = fuelRateRepository.findById(state)
                 .orElseThrow(() -> ApiException.notFound("STATE_NOT_FOUND", "No fuel rate on file for " + state));
         return ApiResponse.ok(toDto(rate));

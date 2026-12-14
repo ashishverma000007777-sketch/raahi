@@ -45,40 +45,40 @@ data class RaahiColorPalette(
 )
 
 val RaahiLightPalette = RaahiColorPalette(
-    bg = Color(0xFFF5F6F7),
+    bg = Color(0xFFF4F7FB),
     bg2 = Color(0xFFFFFFFF),
     glass = Color(0xFFFFFFFF),
-    glassStrong = Color(0xFFFFF3E0),
-    border = Color(0xFFE3E7E9),
-    borderSoft = Color(0xFFEDF0F2),
-    text = Color(0xFF25282D),
-    textDim = Color(0xFF737D84),
-    textFaint = Color(0xFF9AA2A7),
-    selectionBg = Color(0xFFFFF3E0),
-    primary = Color(0xFFF57C00),
-    secondary = Color(0xFFEF6C00),
-    mint = Color(0xFFFFF3E0),
+    glassStrong = Color(0xFFECF1F8),
+    border = Color(0xFFD5DFEC),
+    borderSoft = Color(0xFFE3EBF5),
+    text = Color(0xFF0F172A),
+    textDim = Color(0xFF475569),
+    textFaint = Color(0xFF7B8BA3),
+    selectionBg = Color(0xFFE8F0FE),
+    primary = Color(0xFF2563EB),
+    secondary = Color(0xFF0284C7),
+    mint = Color(0xFFE0F2FE),
     isDark = false,
 )
 
 val RaahiDarkPalette = RaahiColorPalette(
-    bg = Color(0xFF17191B),
-    bg2 = Color(0xFF222629),
-    glass = Color(0xFF222629),
-    glassStrong = Color(0xFF2A2E32),
-    border = Color(0xFF2E3338),
-    borderSoft = Color(0xFF222629),
-    text = Color(0xFFF4F6F7),
-    textDim = Color(0xFFAAB2B8),
-    textFaint = Color(0xFF737D84),
-    selectionBg = Color(0xFF382A1C),
-    primary = Color(0xFFF57C00),
-    secondary = Color(0xFFEF6C00),
-    mint = Color(0xFFFFF3E0),
+    bg = Color(0xFF080B12),
+    bg2 = Color(0xFF0F1420),
+    glass = Color(0xFF141B29),
+    glassStrong = Color(0xFF1B2436),
+    border = Color(0xFF28344E),
+    borderSoft = Color(0xFF1E283D),
+    text = Color(0xFFF4F7FC),
+    textDim = Color(0xFFA3B1C6),
+    textFaint = Color(0xFF6E7D96),
+    selectionBg = Color(0xFF162544),
+    primary = Color(0xFF4F8BFF),
+    secondary = Color(0xFF38BDF8),
+    mint = Color(0xFF10243A),
     isDark = true,
 )
 
-val LocalRaahiColors = staticCompositionLocalOf { RaahiLightPalette }
+val LocalRaahiColors = staticCompositionLocalOf { RaahiDarkPalette }
 
 // Backgrounds
 val RaahiBg: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.bg
@@ -88,77 +88,92 @@ val RaahiGlassStrong: Color @Composable @ReadOnlyComposable get() = LocalRaahiCo
 val RaahiBorder: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.border
 val RaahiBorderSoft: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.borderSoft
 
-// Text — Charcoal #25282D in Light
+// Text — Crisp off-white #F4F8FF in Obsidian Dark, Deep Space #0B1221 in Light
 val RaahiText: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.text
 val RaahiTextDim: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.textDim
 val RaahiTextFaint: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.textFaint
 val RaahiIsDark: Boolean @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.isDark
 
 // ---------------------------------------------------------------------------------------
+// Raahi Aurora Cockpit Tokens — Obsidian (#080B12), Hyper Cobalt (#4F8BFF), Ice Cyan (#38BDF8), Ignition Amber (#FF7833)
 // ---------------------------------------------------------------------------------------
-// Raahi Brand Tokens — Vibrant Orange Theme (#17191B, #F57C00, #EF6C00, #F5F6F7, #25282D)
-// ---------------------------------------------------------------------------------------
-val RaahiCharcoalHeader = Color(0xFF17191B)   // Dark charcoal header #17191B
-val RaahiDarkSurface = Color(0xFF222629)      // Dark surface #222629
-val RaahiLightBg = Color(0xFFF5F6F7)          // Light background #F5F6F7
-val RaahiWhiteSurface = Color(0xFFFFFFFF)     // White cards #FFFFFF
-val RaahiCardWhite = Color(0xFFFFFFFF)        // Card white alias
-val RaahiPriceText = Color(0xFF25282D)        // Dedicated black price/fare/earning token #25282D
+val RaahiCarbon = Color(0xFF080B12)
+val RaahiObsidian = Color(0xFF080B12)
+val RaahiNavy = Color(0xFF0F1420)
+val RaahiNavyCard = Color(0xFF141B29)
+val RaahiNavyTile = Color(0xFF1B2436)
+val RaahiNavyMedium = Color(0xFF243047)
+val RaahiElectricLime = Color(0xFF4F8BFF)
+val RaahiLimeDark = Color(0xFF2563EB)
+val RaahiLimeInk = Color(0xFFFFFFFF)
+val RaahiHudCyan = Color(0xFF38BDF8)
+val RaahiHudCyanSoft = Color(0x2638BDF8)
+val RaahiHudViolet = Color(0xFFA78BFA)
+val RaahiPlasmaCoral = Color(0xFFFF7833)
+val RaahiSoftBlueBg = Color(0xFF151E30)
+val RaahiCharcoalHeader = Color(0xFF080B12)
+val RaahiDarkSurface = Color(0xFF0F1420)
+val RaahiLightBg: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.bg
+val RaahiWhiteSurface: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.glass
+val RaahiCardWhite: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.glass
+val RaahiPriceText: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.text
 
-// Vibrant Orange Core Tokens
-val RaahiPrimaryBrand = Color(0xFFF57C00)     // Primary Orange #F57C00
-val RaahiPrimaryButton = Color(0xFFEF6C00)    // Button Orange #EF6C00
-val RaahiLightAccent = Color(0xFFFFF3E0)      // Light Orange Background #FFF3E0
-val RaahiLightOrange = Color(0xFFFFF3E0)      // Light Orange Background alias
-val RaahiButtonOrange = Color(0xFFEF6C00)     // Button Orange alias
-val RaahiSelectedNav = Color(0xFFF57C00)      // Selected Tab/Icon #F57C00
+// Primary Action & Brand Tokens (Hyper Cobalt + Ignition Amber accents)
+val RaahiPrimaryBrand = Color(0xFF4F8BFF)
+val RaahiPrimaryButton = Color(0xFF4F8BFF)
+val RaahiLightAccent = Color(0xFF162544)
+val RaahiLightOrange = Color(0xFFFFF1E8)
+val RaahiOrangePill = Color(0x33FF7833)
+val RaahiButtonOrange = Color(0xFFFF7833)
+val RaahiSelectedNav = Color(0xFF4F8BFF)
 
-// Mapped Brand Tokens (Ensures full compatibility across existing screens)
-val RaahiPrimaryTeal = Color(0xFFF57C00)      // Primary Orange #F57C00
-val RaahiLightTeal = Color(0xFFFFF3E0)        // Light Orange Background #FFF3E0
-val RaahiPrimaryText = Color(0xFF25282D)      // Primary text #25282D
-val RaahiSecondaryText = Color(0xFF737D84)    // Secondary text #737D84
-val RaahiBorderColor = Color(0xFFE3E7E9)      // Borders #E3E7E9
-val RaahiSuccess = Color(0xFF238765)          // Success #238765 (DO NOT CHANGE)
-val RaahiSosDanger = Color(0xFFD94343)        // SOS danger #D94343 (DO NOT CHANGE)
-val RaahiSosRed = Color(0xFFD94343)           // SOS red #D94343 (DO NOT CHANGE)
-val RaahiPrimaryTealDark = Color(0xFFEF6C00)  // Button Orange #EF6C00
+// Mapped Brand Tokens
+val RaahiPrimaryTeal = Color(0xFF38BDF8)
+val RaahiLightTeal = Color(0x2638BDF8)
+val RaahiPrimaryText: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.text
+val RaahiSecondaryText: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.textDim
+val RaahiBorderColor: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.border
+val RaahiSuccess = Color(0xFF38BDF8)
+val RaahiSuccessBg = Color(0x1F38BDF8)
+val RaahiSosDanger = Color(0xFFFB3758)
+val RaahiSosRed = Color(0xFFFB3758)
+val RaahiPrimaryTealDark = Color(0xFF0284C7)
 
 // Backward compatibility tokens
-val RaahiCoralPrimary = Color(0xFFF57C00)
-val RaahiCoralLight = Color(0xFFFFF3E0)
-val RaahiLightCoral = Color(0xFFFFF3E0)
-val RaahiCoralDark = Color(0xFFEF6C00)
-val RaahiCoralSecondary = Color(0xFFEF6C00)
-val RaahiDarkText = Color(0xFF25282D)
+val RaahiCoralPrimary = Color(0xFFFF7833)
+val RaahiCoralLight = Color(0x26FF7833)
+val RaahiLightCoral = Color(0x26FF7833)
+val RaahiCoralDark = Color(0xFFE05A16)
+val RaahiCoralSecondary = Color(0xFF38BDF8)
+val RaahiDarkText = Color(0xFF0F172A)
 
-// Compatibility aliases for existing references across codebase
-val RaahiDeepTeal = Color(0xFFF57C00)
-val RaahiTeal = Color(0xFFF57C00)
-val RaahiSecondaryTeal = Color(0xFFEF6C00)
-val RaahiMint = Color(0xFFFFF3E0)
-val RaahiDarkNavy = Color(0xFF17191B)
+// Compatibility aliases
+val RaahiDeepTeal = Color(0xFF38BDF8)
+val RaahiTeal = Color(0xFF38BDF8)
+val RaahiSecondaryTeal = Color(0xFF0F1420)
+val RaahiMint = Color(0xFF10243A)
+val RaahiDarkNavy = Color(0xFF080B12)
 
-// Semantic State Indicators
-val RaahiGreen = Color(0xFF238765)            // Success / Online green #238765 (DO NOT CHANGE)
-val RaahiWarning = Color(0xFFD97706)
-val RaahiAmber = Color(0xFFD97706)
-val RaahiError = Color(0xFFD94343)            // Error / SOS red #D94343 (DO NOT CHANGE)
-val RaahiRed = Color(0xFFD94343)
+// Semantic State Indicators (zero green: healthy/verified uses Ice Cyan / Sky Blue)
+val RaahiGreen = Color(0xFF38BDF8)
+val RaahiWarning = Color(0xFFFBBF24)
+val RaahiAmber = Color(0xFFFBBF24)
+val RaahiError = Color(0xFFFB3758)
+val RaahiRed = Color(0xFFFB3758)
 
 // Brand Primary mapping
-val RaahiPrimary = Color(0xFFF57C00)
-val RaahiOrange = Color(0xFFF57C00)
-val RaahiCoral = Color(0xFFF57C00)
-val RaahiCoralGlow = Color(0x26F57C00)
+val RaahiPrimary = Color(0xFF4F8BFF)
+val RaahiOrange = Color(0xFFFF7833)
+val RaahiCoral = Color(0xFFFF7833)
+val RaahiCoralGlow = Color(0x33FF7833)
 val RaahiSelectionBg: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.selectionBg
-val RaahiSelectionBorder = Color(0xFFF57C00)
+val RaahiSelectionBorder = Color(0xFF4F8BFF)
 
 // Supporting accents
-val RaahiPink = Color(0xFFF57C00)
-val RaahiCyan = Color(0xFF0EA5E9)
-val RaahiBlue = Color(0xFF0284C7)
-val RaahiVioletAccent = Color(0xFF7C3AED)
+val RaahiPink = Color(0xFFF43F5E)
+val RaahiCyan = Color(0xFF38BDF8)
+val RaahiBlue = Color(0xFF4F8BFF)
+val RaahiVioletAccent = Color(0xFFA78BFA)
 val RaahiWarningOrange = RaahiAmber
 
 // Backward-compat aliases
@@ -167,18 +182,30 @@ val RaahiCardBg: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.
 val RaahiSurfaceHigh: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.glassStrong
 val RaahiSecondaryCard: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.bg2
 val RaahiCardBorder: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.border
-val RaahiOrangeAccent = Color(0xFFF57C00)
-val RaahiOrangeDark = Color(0xFFEF6C00)
+val RaahiOrangeAccent = Color(0xFFFF7833)
+val RaahiOrangeDark = Color(0xFFE05A16)
 val RaahiTextPrimary: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.text
 val RaahiTextSecondary: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.textDim
 val RaahiTextMuted: Color @Composable @ReadOnlyComposable get() = LocalRaahiColors.current.textFaint
 val RaahiYellow = RaahiAmber
 
-// Signature Brand Gradients
-val RaahiBrandGradient = Brush.horizontalGradient(listOf(Color(0xFFF57C00), Color(0xFFEF6C00)))
-val RaahiTealForestGradient = Brush.linearGradient(listOf(Color(0xFFF57C00), Color(0xFFEF6C00)))
-val RaahiAiGradient = Brush.linearGradient(listOf(Color(0xFFF57C00), Color(0xFFEF6C00), Color(0xFFFFF3E0)))
-fun raahiHeroGradient() = Brush.linearGradient(listOf(Color(0xFF222629), Color(0xFF17191B)))
+// Signature Futuristic Gradients (Cobalt, Ice Cyan, Violet & Ignition Amber — zero green)
+val RaahiLimeGradient = Brush.horizontalGradient(listOf(Color(0xFF3B82F6), Color(0xFF2563EB)))
+val RaahiBrandGradient = Brush.horizontalGradient(listOf(Color(0xFF4F8BFF), Color(0xFF38BDF8)))
+val RaahiCoralGradient = Brush.horizontalGradient(listOf(Color(0xFFFF7833), Color(0xFFFF964F)))
+val RaahiCyanGradient = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), Color(0xFF2563EB)))
+val RaahiTealForestGradient = Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF4F8BFF)))
+val RaahiAiGradient = Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFFA78BFA), Color(0xFF4F8BFF)))
+val RaahiGlassBorderBrush = Brush.linearGradient(
+    listOf(Color(0x3D4F8BFF), Color(0x18FFFFFF), Color(0x3D38BDF8))
+)
+fun raahiHeroGradient() = Brush.linearGradient(listOf(Color(0xFF161F33), Color(0xFF0B101B)))
+
+/** Returns high-contrast ink (obsidian vs white) for any filled accent container. */
+fun raahiOnColor(container: Color): Color {
+    val luminance = container.red * 0.299f + container.green * 0.587f + container.blue * 0.114f
+    return if (luminance > 0.62f) Color(0xFF080B12) else Color.White
+}
 
 // Shape system: rounded corners 10–28dp, consistent automotive hierarchy matching reference-image.jpg.
 val RaahiRadiusSmall = 10.dp
@@ -211,11 +238,12 @@ private fun googleFontFamily(name: String): FontFamily {
     )
 }
 
-/** Global Noto Sans font — unified across English and Devanagari */
-val RaahiGlobalFont: FontFamily = runCatching { googleFontFamily("Noto Sans") }
+/** Space Grotesk for futuristic geometric display + Inter for crisp HUD body */
+val RaahiGlobalFont: FontFamily = runCatching { googleFontFamily("Inter") }
     .getOrDefault(FontFamily.Default)
 
-val RaahiDisplayFont: FontFamily = RaahiGlobalFont
+val RaahiDisplayFont: FontFamily = runCatching { googleFontFamily("Space Grotesk") }
+    .getOrDefault(RaahiGlobalFont)
 val RaahiBodyFont: FontFamily = RaahiGlobalFont
 
 val RaahiTypography = Typography(
@@ -312,32 +340,32 @@ val RaahiTypography = Typography(
 )
 
 private val RaahiLightColors = lightColorScheme(
-    background = Color(0xFFF5F6F7),
+    background = Color(0xFFF4F7FB),
     surface = Color(0xFFFFFFFF),
-    primary = Color(0xFFF57C00),
+    primary = Color(0xFF2563EB),
     onPrimary = Color.White,
-    secondary = Color(0xFFEF6C00),
+    secondary = Color(0xFF0284C7),
     onSecondary = Color.White,
-    tertiary = Color(0xFFFFF3E0),
-    onTertiary = Color(0xFF25282D),
-    onBackground = Color(0xFF25282D),
-    onSurface = Color(0xFF25282D),
-    outline = Color(0xFFE3E7E9),
+    tertiary = Color(0xFFECF1F8),
+    onTertiary = Color(0xFF0F172A),
+    onBackground = Color(0xFF0F172A),
+    onSurface = Color(0xFF0F172A),
+    outline = Color(0xFFD5DFEC),
     error = RaahiError,
 )
 
 private val RaahiDarkColors = darkColorScheme(
-    background = Color(0xFF17191B),
-    surface = Color(0xFF222629),
-    primary = Color(0xFFF57C00),
+    background = Color(0xFF080B12),
+    surface = Color(0xFF0F1420),
+    primary = Color(0xFF4F8BFF),
     onPrimary = Color.White,
-    secondary = Color(0xFFEF6C00),
-    onSecondary = Color.White,
-    tertiary = Color(0xFFFFF3E0),
-    onTertiary = Color(0xFFF4F6F7),
-    onBackground = Color(0xFFF4F6F7),
-    onSurface = Color(0xFFF4F6F7),
-    outline = Color(0xFF2E3338),
+    secondary = Color(0xFF38BDF8),
+    onSecondary = Color(0xFF080B12),
+    tertiary = Color(0xFF1B2436),
+    onTertiary = Color(0xFFF4F7FC),
+    onBackground = Color(0xFFF4F7FC),
+    onSurface = Color(0xFFF4F7FC),
+    outline = Color(0xFF28344E),
     error = RaahiError,
 )
 
@@ -349,6 +377,18 @@ fun RaahiTheme(content: @Composable () -> Unit) {
         ThemeManager.THEME_DARK -> true
         ThemeManager.THEME_LIGHT -> false
         else -> isSystemDark
+    }
+
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            val window = (view.context as? android.app.Activity)?.window
+            if (window != null) {
+                val insets = androidx.core.view.WindowCompat.getInsetsController(window, view)
+                insets.isAppearanceLightStatusBars = !isDark
+                insets.isAppearanceLightNavigationBars = !isDark
+            }
+        }
     }
 
     val palette = if (isDark) RaahiDarkPalette else RaahiLightPalette

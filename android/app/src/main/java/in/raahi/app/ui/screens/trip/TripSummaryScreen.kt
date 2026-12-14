@@ -106,7 +106,8 @@ fun TripSummaryScreen(
                             .clip(RaahiShapeLarge)
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color(0xFFFFF6F0), Color(0xFFFDE8DF), Color(0xFFF8CFBF))
+                                    colors = if (RaahiIsDark) listOf(Color(0xFF141B2D), Color(0xFF1A1628), Color(0xFF231820))
+                                    else listOf(Color(0xFFFFF6F0), Color(0xFFFDE8DF), Color(0xFFF8CFBF))
                                 )
                             )
                             .border(1.dp, RaahiOrange.copy(alpha = 0.35f), RaahiShapeLarge)

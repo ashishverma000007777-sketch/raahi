@@ -461,7 +461,7 @@ fun IntercityMarketplaceScreen(
                                 title = if (isAgent) "Post Commercial Trip" else "Post a Personal Trip",
                                 subtitle = "Publish route, timing & driver fare for verified drivers.",
                                 badge = if (isAgent) "TRAVEL AGENT" else "VEHICLE OWNER",
-                                accentColor = Color(0xFF22B573),
+                                accentColor = RaahiHudCyan,
                                 onClick = onNavigateToCreate,
                             )
 
@@ -536,11 +536,11 @@ private fun MarketplaceOnlineStatusBanner(
     onToggleOnline: (Boolean) -> Unit,
     onChangeCity: () -> Unit,
 ) {
-    val activeColor = Color(0xFF22B573)
+    val activeColor = RaahiHudCyan
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RaahiCardShape,
-        color = if (isOnline) Color(0xFFF0FDF4) else RaahiBg2,
+        color = if (isOnline) (if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE)) else RaahiBg2,
         border = BorderStroke(1.5.dp, if (isOnline) activeColor.copy(alpha = 0.5f) else RaahiBorderSoft),
         shadowElevation = RaahiCardElevation,
     ) {
@@ -889,7 +889,7 @@ private fun FeaturePill(icon: ImageVector, text: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = Color(0xFF22B573), modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = RaahiHudCyan, modifier = Modifier.size(14.dp))
         Text(text, fontSize = 11.sp, color = RaahiTextDim, fontWeight = FontWeight.Medium)
     }
 }

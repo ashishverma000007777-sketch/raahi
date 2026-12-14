@@ -186,7 +186,7 @@ fun NearbyPlacesScreen(onBack: () -> Unit, viewModel: NearbyPlacesViewModel = hi
                         modifier = Modifier
                             .fillMaxWidth()
                             .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-                            .background(Color.White, RoundedCornerShape(20.dp))
+                            .background(RaahiGlass, RoundedCornerShape(20.dp))
                             .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -352,7 +352,7 @@ private fun NearbyPlacesSkeleton() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .shadow(1.dp, RoundedCornerShape(14.dp), spotColor = Color(0x0C000000))
-                    .background(Color.White, RoundedCornerShape(14.dp))
+                    .background(RaahiGlass, RoundedCornerShape(14.dp))
                     .border(1.dp, RaahiBorderSoft, RoundedCornerShape(14.dp))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -398,7 +398,7 @@ private fun PlaceRow(place: PlaceDto) {
         modifier = Modifier
             .fillMaxWidth()
             .shadow(1.5.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-            .background(Color.White, RoundedCornerShape(20.dp))
+            .background(RaahiGlass, RoundedCornerShape(20.dp))
             .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
             .padding(horizontal = 16.dp, vertical = 17.dp),
         verticalAlignment = Alignment.CenterVertically,

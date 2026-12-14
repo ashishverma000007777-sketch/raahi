@@ -91,7 +91,7 @@ fun CarReportCardScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-                                .background(Color.White, RoundedCornerShape(20.dp))
+                                .background(RaahiGlass, RoundedCornerShape(20.dp))
                                 .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
                                 .padding(28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -110,7 +110,7 @@ fun CarReportCardScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-                                .background(Color.White, RoundedCornerShape(20.dp))
+                                .background(RaahiGlass, RoundedCornerShape(20.dp))
                                 .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
                                 .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -818,7 +818,7 @@ private fun NoVehicleContent(onSetupVehicle: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-                .background(Color.White, RoundedCornerShape(20.dp))
+                .background(RaahiGlass, RoundedCornerShape(20.dp))
                 .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally

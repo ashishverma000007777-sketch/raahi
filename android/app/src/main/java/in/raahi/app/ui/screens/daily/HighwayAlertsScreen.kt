@@ -2,6 +2,7 @@ package `in`.raahi.app.ui.screens.daily
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,7 +90,7 @@ fun HighwayAlertsScreen(onBack: () -> Unit, viewModel: HighwayAlertsViewModel = 
     var showCreate by remember { mutableStateOf(false) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = RaahiText) }
                 Text("Highway Alerts", color = RaahiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -130,7 +131,7 @@ fun HighwayAlertsScreen(onBack: () -> Unit, viewModel: HighwayAlertsViewModel = 
 
 @Composable
 private fun AlertCard(alert: AlertDto, onVote: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(20.dp)).padding(18.dp)) {
+    Column(Modifier.fillMaxWidth().background(RaahiGlass, RoundedCornerShape(20.dp)).border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp)).padding(18.dp)) {
         Text(alert.type.replace('_', ' ').uppercase(), color = RaahiOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(alert.message, color = RaahiText, fontSize = 14.sp)

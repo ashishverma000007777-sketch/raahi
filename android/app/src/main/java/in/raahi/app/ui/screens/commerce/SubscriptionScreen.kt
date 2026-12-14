@@ -2,6 +2,7 @@ package `in`.raahi.app.ui.screens.commerce
 
 import `in`.raahi.app.data.AuthRepository
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -72,7 +73,7 @@ fun SubscriptionScreen(onBack: () -> Unit, viewModel: SubscriptionViewModel = hi
     val state by viewModel.state.collectAsState()
 
     Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = RaahiText) }
                 Text("Raahi Plans", color = RaahiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -105,7 +106,7 @@ fun SubscriptionScreen(onBack: () -> Unit, viewModel: SubscriptionViewModel = hi
 
 @Composable
 private fun PlanCard(plan: SubscriptionPlanDto, isCurrent: Boolean, isSubscribing: Boolean, onSubscribe: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().background(RaahiGlass, RoundedCornerShape(22.dp)).border(1.dp, RaahiBorderSoft, RoundedCornerShape(22.dp)).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(plan.name, color = RaahiText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             if (isCurrent) {

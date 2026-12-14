@@ -35,8 +35,12 @@ class AutoDriveStateMachine(
     private val declineCooldownMs: Long = 2 * 60 * 60 * 1000L, // 2 hours
     private val stopCooldownMs: Long = 60_000L, // 1 min buffer after manual stop
     private val stopAutoCompletionThresholdMs: Long = 15 * 60 * 1000L, // 15 continuous minutes
+    private val minMovingSamples: Int = 2,
+    private val maxSampleGapMs: Long = Long.MAX_VALUE,
+    private val confirmationTimeoutMs: Long = 2 * 60 * 1000L, // 2 min auto-dismiss for stale prompts
     private val onStateChanged: (oldState: AutoDriveState, newState: AutoDriveState) -> Unit = { _, _ -> },
     private val onPromptUser: (detectionId: String) -> Unit = {},
+    private val onPromptExpired: () -> Unit = {},
     private val onTripCompleted: (sessionId: String, durationMs: Long, reason: String) -> Unit = { _, _, _ -> },
     private val onSchedule15MinTimer: (sessionId: String, delayMs: Long) -> Unit = { _, _ -> },
     private val onCancel15MinTimer: (sessionId: String) -> Unit = {},
@@ -54,6 +58,18 @@ class AutoDriveStateMachine(
         get() = state == AutoDriveState.ACTIVE_DRIVE || state == AutoDriveState.STOPPED_PENDING_COMPLETION
 
     var movingSince: Long = 0L
+        private set
+
+    var movingSampleCount: Int = 0
+        private set
+
+    var lastMovingSampleAt: Long = 0L
+        private set
+
+    var promptDispatchedAt: Long = 0L
+        private set
+
+    var promptStationarySince: Long = 0L
         private set
 
     var stationarySince: Long = 0L
@@ -90,7 +106,8 @@ class AutoDriveStateMachine(
         declineTime: Long,
         stopTime: Long,
         standstillReq: Boolean,
-        hasPermission: Boolean
+        hasPermission: Boolean,
+        detectionTime: Long = 0L,
     ) {
         if (!hasPermission) {
             transitionTo(AutoDriveState.PERMISSION_REQUIRED)
@@ -120,8 +137,19 @@ class AutoDriveStateMachine(
                 transitionTo(AutoDriveState.ACTIVE_DRIVE)
             }
         } else if (persistedState == AutoDriveState.AWAITING_USER_CONFIRMATION && !detectionId.isNullOrBlank()) {
-            transitionTo(AutoDriveState.AWAITING_USER_CONFIRMATION)
+            // Never resurrect stale/unanswered driving prompts across app launches
+            if (detectionTime <= 0L || (now - detectionTime) >= confirmationTimeoutMs) {
+                currentDetectionId = null
+                promptDispatchedAt = 0L
+                promptStationarySince = 0L
+                transitionTo(AutoDriveState.MONITORING)
+            } else {
+                promptDispatchedAt = detectionTime
+                transitionTo(AutoDriveState.AWAITING_USER_CONFIRMATION)
+            }
         } else {
+            currentDetectionId = null
+            promptDispatchedAt = 0L
             transitionTo(AutoDriveState.MONITORING)
         }
     }
@@ -171,22 +199,46 @@ class AutoDriveStateMachine(
                 }
 
                 if (speedMps >= speedThresholdMps) {
-                    if (movingSince == 0L) {
+                    if (movingSince == 0L || (lastMovingSampleAt > 0L && (now - lastMovingSampleAt) > maxSampleGapMs)) {
                         movingSince = now
-                    } else if (now - movingSince >= detectDurationMs) {
-                        // Continuous motion detected! Prompt the user.
-                        val detectionId = UUID.randomUUID().toString()
-                        currentDetectionId = detectionId
-                        transitionTo(AutoDriveState.AWAITING_USER_CONFIRMATION)
-                        onPromptUser(detectionId)
+                        movingSampleCount = 1
+                        lastMovingSampleAt = now
+                    } else {
+                        movingSampleCount++
+                        lastMovingSampleAt = now
+                        if (now - movingSince >= detectDurationMs && movingSampleCount >= minMovingSamples) {
+                            // Continuous motion detected! Prompt the user.
+                            val detectionId = UUID.randomUUID().toString()
+                            currentDetectionId = detectionId
+                            promptDispatchedAt = now
+                            promptStationarySince = 0L
+                            movingSince = 0L
+                            movingSampleCount = 0
+                            lastMovingSampleAt = 0L
+                            transitionTo(AutoDriveState.AWAITING_USER_CONFIRMATION)
+                            onPromptUser(detectionId)
+                        }
                     }
                 } else {
                     movingSince = 0L
+                    movingSampleCount = 0
+                    lastMovingSampleAt = 0L
                 }
             }
 
             AutoDriveState.AWAITING_USER_CONFIRMATION -> {
-                // Already prompting user: do not send duplicate prompts for the same detection event!
+                // Already prompting user: auto-expire if timed out or vehicle stopped moving
+                if (promptDispatchedAt > 0L && (now - promptDispatchedAt) >= confirmationTimeoutMs) {
+                    expirePendingPrompt()
+                } else if (speedMps < 1.0f) {
+                    if (promptStationarySince == 0L) {
+                        promptStationarySince = now
+                    } else if ((now - promptStationarySince) >= 45_000L) {
+                        expirePendingPrompt()
+                    }
+                } else if (speedMps >= speedThresholdMps) {
+                    promptStationarySince = 0L
+                }
             }
 
             AutoDriveState.ACTIVE_DRIVE, AutoDriveState.STOPPED_PENDING_COMPLETION -> {
@@ -237,6 +289,10 @@ class AutoDriveStateMachine(
         currentSessionId = sessionId
         currentDetectionId = null
         movingSince = 0L
+        movingSampleCount = 0
+        lastMovingSampleAt = 0L
+        promptDispatchedAt = 0L
+        promptStationarySince = 0L
         stationarySince = 0L
         tripStartedAt = clock()
         stopStandstillRequired = false
@@ -257,10 +313,38 @@ class AutoDriveStateMachine(
 
         currentDetectionId = null
         movingSince = 0L
+        movingSampleCount = 0
+        lastMovingSampleAt = 0L
+        promptDispatchedAt = 0L
+        promptStationarySince = 0L
         declinedAt = clock()
 
         transitionTo(AutoDriveState.MONITORING)
         return true
+    }
+
+    /**
+     * Expires an unanswered driving confirmation prompt so it doesn't stay stuck forever.
+     */
+    fun checkConfirmationTimeout(): Boolean {
+        if (state != AutoDriveState.AWAITING_USER_CONFIRMATION) return false
+        val now = clock()
+        if (promptDispatchedAt <= 0L || (now - promptDispatchedAt) >= confirmationTimeoutMs) {
+            expirePendingPrompt()
+            return true
+        }
+        return false
+    }
+
+    private fun expirePendingPrompt() {
+        currentDetectionId = null
+        movingSince = 0L
+        movingSampleCount = 0
+        lastMovingSampleAt = 0L
+        promptDispatchedAt = 0L
+        promptStationarySince = 0L
+        transitionTo(AutoDriveState.MONITORING)
+        onPromptExpired()
     }
 
     /**

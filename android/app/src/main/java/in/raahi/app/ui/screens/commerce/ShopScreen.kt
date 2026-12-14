@@ -90,7 +90,7 @@ fun ShopScreen(onBack: () -> Unit, onNavigateTab: (RaahiTab) -> Unit, viewModel:
     var selectedCategory by remember { mutableStateOf<String?>(null) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxSize()) {
                     ShopHeader()
@@ -167,7 +167,7 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit) {
         keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = RaahiText, unfocusedTextColor = RaahiText,
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White, unfocusedContainerColor = androidx.compose.ui.graphics.Color.White,
+            focusedContainerColor = RaahiGlass, unfocusedContainerColor = RaahiGlass,
             focusedBorderColor = RaahiPrimaryTeal, unfocusedBorderColor = RaahiBorderSoft, cursorColor = RaahiPrimaryTeal,
         ),
     )

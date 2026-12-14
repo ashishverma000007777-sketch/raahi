@@ -14,8 +14,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.IBinder
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationCallback
@@ -50,13 +60,16 @@ class DrivingTrackingService : Service() {
         const val EVENT_STATUS_CHANGED = "in.raahi.app.driving.STATUS_CHANGED"
 
         private const val CHANNEL_ID = "raahi_driving_tracking_silent_v3"
-        private const val ALERT_CHANNEL_ID = "raahi_driving_alerts_high"
+        private const val ALERT_CHANNEL_ID = "raahi_driving_alerts_v2"
         private const val NOTIFICATION_ID = 7401
         private const val ALERT_NOTIFICATION_ID = 7402
         private const val SUMMARY_NOTIFICATION_ID = 7403
         private const val PREFS = "raahi_driving_tracking"
         private const val SPEED_THRESHOLD_MPS = 2.78f // > 10 km/h (2.78 m/s)
         private const val DETECT_DURATION_MS = 60_000L // continuous for ~60s
+        private const val MIN_MOVING_SAMPLES = 6
+        private const val MAX_SAMPLE_GAP_MS = 15_000L
+        private const val DETECTION_EXPIRY_MS = 2 * 60 * 1000L // 2 minutes
         private const val DECLINE_COOLDOWN_MS = 2 * 60 * 60 * 1000L
         private const val STOP_COOLDOWN_MS = 60_000L
         private const val SYNC_INTERVAL_MS = 10 * 60 * 1000L
@@ -69,6 +82,54 @@ class DrivingTrackingService : Service() {
         @Volatile
         var currentDriveState: AutoDriveState = AutoDriveState.MONITORING
             internal set
+
+        /** Dispatch a service command safely from UI/receivers, escalating to foreground service when needed. */
+        fun sendCommand(context: Context, action: String, detectionId: String? = null) {
+            val intent = Intent(context, DrivingTrackingService::class.java).apply {
+                this.action = action
+                if (!detectionId.isNullOrBlank()) {
+                    putExtra("detection_id", detectionId)
+                }
+            }
+            val started = runCatching {
+                ContextCompat.startForegroundService(context, intent)
+            }
+            if (started.isFailure) {
+                runCatching { context.startService(intent) }
+            }
+        }
+
+        /** Live trip distance in km for the active confirmed drive session. */
+        fun getActiveTripKm(context: Context): Double {
+            val prefs = context.getSharedPreferences(PREFS, MODE_PRIVATE)
+            if (!prefs.getBoolean("is_driving_confirmed", false) && !isConfirmedDriving) return 0.0
+            val total = prefs.getLong("confirmed_distance_m", 0L)
+            val start = prefs.getLong("trip_start_distance_m", 0L)
+            return (total - start).coerceAtLeast(0L) / 1000.0
+        }
+
+        /** Non-null detectionId when the service is waiting for a fresh (<2 min) user driving confirmation. */
+        fun getPendingDetectionId(context: Context): String? {
+            val prefs = context.getSharedPreferences(PREFS, MODE_PRIVATE)
+            val stateName = prefs.getString("drive_state", null)
+            if (stateName != AutoDriveState.AWAITING_USER_CONFIRMATION.name) return null
+
+            val detectionId = prefs.getString("pending_detection_id", null)
+            val detectedAt = prefs.getLong("pending_detection_at", 0L)
+            val isFresh = !detectionId.isNullOrBlank() &&
+                detectedAt > 0L &&
+                (System.currentTimeMillis() - detectedAt) < DETECTION_EXPIRY_MS
+
+            if (!isFresh) {
+                prefs.edit()
+                    .putString("drive_state", AutoDriveState.MONITORING.name)
+                    .remove("pending_detection_id")
+                    .remove("pending_detection_at")
+                    .apply()
+                return null
+            }
+            return detectionId
+        }
     }
 
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -81,6 +142,9 @@ class DrivingTrackingService : Service() {
     private var trackingPaused = false
     private var lowSpeedSince = 0L
     private var alertSoundJob: Job? = null
+    private var alertMediaPlayer: MediaPlayer? = null
+    private var alertRingtone: Ringtone? = null
+    private var alertVibrator: Vibrator? = null
     private var periodicCheckJob: Job? = null
 
     internal val stateMachine = AutoDriveStateMachine(
@@ -90,6 +154,9 @@ class DrivingTrackingService : Service() {
         declineCooldownMs = DECLINE_COOLDOWN_MS,
         stopCooldownMs = STOP_COOLDOWN_MS,
         stopAutoCompletionThresholdMs = STOP_AUTO_COMPLETE_THRESHOLD_MS,
+        minMovingSamples = MIN_MOVING_SAMPLES,
+        maxSampleGapMs = MAX_SAMPLE_GAP_MS,
+        confirmationTimeoutMs = DETECTION_EXPIRY_MS,
         onStateChanged = { oldState, newState ->
             handleStateTransition(oldState, newState)
         },
@@ -100,6 +167,10 @@ class DrivingTrackingService : Service() {
                     .setPackage(packageName)
                     .putExtra("detection_id", detectionId)
             )
+        },
+        onPromptExpired = {
+            stopAlertSound()
+            getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
         },
         onTripCompleted = { sessionId, durationMs, reason ->
             Log.i("RaahiDriving", "Trip completed for session $sessionId ($reason, duration: ${durationMs / 1000}s)")
@@ -140,12 +211,16 @@ class DrivingTrackingService : Service() {
                     "Raahi driving alerts",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Sound and vibration for driving alerts and trip summaries"
+                    description = "Full-screen popup, sound, and vibration when driving motion is detected"
                     enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 450, 250, 450)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    setBypassDnd(true)
                     setSound(
-                        android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
+                        android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
                         android.media.AudioAttributes.Builder()
-                            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
                             .build()
                     )
                 }
@@ -159,6 +234,7 @@ class DrivingTrackingService : Service() {
         val persistedState = AutoDriveState.fromString(persistedStateName)
         val sessionId = prefs.getString("current_session_id", null)
         val detectionId = prefs.getString("pending_detection_id", null)
+        val detectionTime = prefs.getLong("pending_detection_at", 0L)
         val tripStart = prefs.getLong("trip_started_at", 0L)
         val stationaryTime = prefs.getLong("stationary_since", 0L)
         val declineTime = prefs.getLong("declined_at", 0L)
@@ -175,8 +251,18 @@ class DrivingTrackingService : Service() {
             declineTime = declineTime,
             stopTime = stopTime,
             standstillReq = standstillReq,
-            hasPermission = hasPerm
+            hasPermission = hasPerm,
+            detectionTime = detectionTime,
         )
+
+        if (stateMachine.state != AutoDriveState.AWAITING_USER_CONFIRMATION && persistedState == AutoDriveState.AWAITING_USER_CONFIRMATION) {
+            prefs.edit()
+                .putString("drive_state", stateMachine.state.name)
+                .remove("pending_detection_id")
+                .remove("pending_detection_at")
+                .apply()
+            getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
+        }
 
         currentDriveState = stateMachine.state
         isConfirmedDriving = stateMachine.state == AutoDriveState.ACTIVE_DRIVE ||
@@ -194,6 +280,11 @@ class DrivingTrackingService : Service() {
     }
 
     private fun checkStationaryTimeoutInScope() {
+        if (stateMachine.state == AutoDriveState.AWAITING_USER_CONFIRMATION) {
+            if (stateMachine.checkConfirmationTimeout()) {
+                Log.i("RaahiDriving", "Expired unanswered driving confirmation prompt")
+            }
+        }
         if (stateMachine.state == AutoDriveState.STOPPED_PENDING_COMPLETION) {
             val sId = stateMachine.currentSessionId ?: return
             val statSince = stateMachine.stationarySince
@@ -205,6 +296,10 @@ class DrivingTrackingService : Service() {
     }
 
     private fun handleStateTransition(oldState: AutoDriveState, newState: AutoDriveState) {
+        if (oldState == AutoDriveState.AWAITING_USER_CONFIRMATION && newState != AutoDriveState.AWAITING_USER_CONFIRMATION) {
+            stopAlertSound()
+            getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
+        }
         currentDriveState = newState
         val isConfirmed = newState == AutoDriveState.ACTIVE_DRIVE || newState == AutoDriveState.STOPPED_PENDING_COMPLETION
         isConfirmedDriving = isConfirmed
@@ -224,10 +319,15 @@ class DrivingTrackingService : Service() {
             prefs.remove("current_session_id")
         }
 
-        if (stateMachine.currentDetectionId != null) {
+        if (stateMachine.currentDetectionId != null && newState == AutoDriveState.AWAITING_USER_CONFIRMATION) {
             prefs.putString("pending_detection_id", stateMachine.currentDetectionId)
+            prefs.putLong(
+                "pending_detection_at",
+                stateMachine.promptDispatchedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+            )
         } else {
             prefs.remove("pending_detection_id")
+            prefs.remove("pending_detection_at")
         }
 
         prefs.apply()
@@ -275,16 +375,36 @@ class DrivingTrackingService : Service() {
             ACTION_CONFIRM -> {
                 stopAlertSound()
                 getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
+                if (!hasLocationPermission()) {
+                    stateMachine.onPermissionStatusChanged(false)
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean("is_service_running", false)
+                        .putBoolean("is_driving_confirmed", false)
+                        .putString("drive_state", AutoDriveState.PERMISSION_REQUIRED.name)
+                        .apply()
+                    sendBroadcast(Intent(EVENT_STATUS_CHANGED).setPackage(packageName))
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+
+                stateMachine.onPermissionStatusChanged(true)
+                val tripPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                tripPrefs.edit()
+                    .putBoolean("is_service_running", true)
+                    .apply()
+                startForegroundCompat()
+                beginLocationUpdates()
+
                 val detectionId = intent.getStringExtra("detection_id")
                 val sessionId = stateMachine.confirmDrive(detectionId)
 
                 if (sessionId != null) {
-                    val tripPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    val baseDistanceM = tripPrefs.getLong("confirmed_distance_m", 0L)
                     tripPrefs.edit()
                         .remove("trip_vehicle_id")
                         .putLong("trip_started_at", stateMachine.tripStartedAt)
-                        .putLong("trip_start_distance_m", tripPrefs.getLong("confirmed_distance_m", 0L))
-                        .putLong("odometer_synced_distance_m", tripPrefs.getLong("confirmed_distance_m", 0L))
+                        .putLong("trip_start_distance_m", baseDistanceM)
+                        .putLong("odometer_synced_distance_m", baseDistanceM)
                         .putBoolean("trip_summary_pending", true)
                         .apply()
 
@@ -335,7 +455,18 @@ class DrivingTrackingService : Service() {
             }
 
             else -> {
-                return START_STICKY
+                // Sticky service restart or empty start: resume monitoring cleanly if permitted
+                if (hasLocationPermission()) {
+                    stateMachine.onPermissionStatusChanged(true)
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean("is_service_running", true)
+                        .apply()
+                    startForegroundCompat()
+                    beginLocationUpdates()
+                    sendBroadcast(Intent(EVENT_STATUS_CHANGED).setPackage(packageName))
+                    return START_STICKY
+                }
+                return START_NOT_STICKY
             }
         }
     }
@@ -392,7 +523,8 @@ class DrivingTrackingService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
             )
 
-            builder.setContentTitle("Raahi trip in progress")
+            val activeKmText = String.format(java.util.Locale.US, "%.1f", getActiveTripKm(this))
+            builder.setContentTitle("Raahi trip in progress • $activeKmText km")
                 .setContentText("Recording trip distance • Odometer sync active")
                 .addAction(
                     0,
@@ -455,7 +587,7 @@ class DrivingTrackingService : Service() {
     }
 
     private fun processLocation(location: Location) {
-        if (!location.hasAccuracy() || location.accuracy > 25f) return
+        if (!location.hasAccuracy() || location.accuracy > 50f) return
         if (System.currentTimeMillis() - location.time > 15_000L) return
         if (location.hasSpeed() && location.speed > 55f) return
 
@@ -470,8 +602,13 @@ class DrivingTrackingService : Service() {
             } else 0f
         }
 
-        // Forward speed fix to state machine
-        stateMachine.onSpeedUpdate(speedMps)
+        // For auto-drive detection, require real GPS Doppler speed and tight accuracy (<=25m)
+        // so indoor WiFi/cell jitter never triggers a false "Are you driving?" popup on startup.
+        if (isConfirmedDriving) {
+            stateMachine.onSpeedUpdate(speedMps)
+        } else if (location.hasSpeed() && location.accuracy <= 25f) {
+            stateMachine.onSpeedUpdate(location.speed)
+        }
 
         // If not in an active drive state, don't accumulate trip distance
         if (!isConfirmedDriving) return
@@ -497,10 +634,11 @@ class DrivingTrackingService : Service() {
             if (deltaMs <= 15_000L && deltaMeters in 1f..200f && segmentSpeed <= 55f) {
                 distanceSinceLastFix += deltaMeters
                 val wholeMeters = distanceSinceLastFix.toInt()
-                if (wholeMeters >= 100) {
+                if (wholeMeters >= 50) {
                     val total = prefs.getLong("confirmed_distance_m", 0L) + wholeMeters
                     prefs.edit().putLong("confirmed_distance_m", total).apply()
                     distanceSinceLastFix -= wholeMeters
+                    updateForegroundNotification()
                     sendBroadcast(
                         Intent(EVENT_DISTANCE_UPDATED)
                             .setPackage(packageName)
@@ -682,15 +820,68 @@ class DrivingTrackingService : Service() {
 
     private fun startAlertSound() {
         stopAlertSound()
+        startAlertVibration()
+
+        val alertUri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+        // 1. Continuous looping MediaPlayer (reliable across all API levels)
+        if (alertUri != null) {
+            val mpStarted = runCatching {
+                val player = MediaPlayer().apply {
+                    setDataSource(this@DrivingTrackingService, alertUri)
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    isLooping = true
+                    prepare()
+                    start()
+                }
+                alertMediaPlayer = player
+                true
+            }.getOrDefault(false)
+            if (mpStarted) return
+        }
+
+        // 2. Fallback to RingtoneManager with continuous keep-alive loop
+        if (alertUri != null) {
+            val ringtoneStarted = runCatching {
+                val r = RingtoneManager.getRingtone(this, alertUri) ?: return@runCatching false
+                r.audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    r.isLooping = true
+                }
+                r.play()
+                alertRingtone = r
+                alertSoundJob = serviceScope.launch {
+                    while (stateMachine.state == AutoDriveState.AWAITING_USER_CONFIRMATION) {
+                        delay(1000L)
+                        if (stateMachine.state != AutoDriveState.AWAITING_USER_CONFIRMATION) break
+                        runCatching { if (!r.isPlaying) r.play() }
+                    }
+                }
+                true
+            }.getOrDefault(false)
+            if (ringtoneStarted) return
+        }
+
+        // 3. Final fallback: continuous ToneGenerator alarm loop
         alertSoundJob = serviceScope.launch {
             val toneGenerator = runCatching {
-                android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 80)
+                ToneGenerator(AudioManager.STREAM_ALARM, 90)
             }.getOrNull()
             try {
-                repeat(10) {
-                    if (stateMachine.state != AutoDriveState.AWAITING_USER_CONFIRMATION) return@launch
-                    toneGenerator?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 350)
-                    delay(3000L)
+                while (stateMachine.state == AutoDriveState.AWAITING_USER_CONFIRMATION) {
+                    toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP2, 450)
+                    delay(650L)
                 }
             } finally {
                 toneGenerator?.release()
@@ -698,9 +889,56 @@ class DrivingTrackingService : Service() {
         }
     }
 
+    private fun startAlertVibration() {
+        runCatching {
+            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            alertVibrator = vib
+            val pattern = longArrayOf(0, 700, 300, 700, 300)
+            val effect = VibrationEffect.createWaveform(pattern, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_ALARM)
+                    .build()
+                vib?.vibrate(effect, attrs)
+            } else {
+                @Suppress("DEPRECATION")
+                vib?.vibrate(
+                    effect,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            }
+        }.onFailure { e ->
+            Log.w("RaahiDriving", "Could not start continuous vibration: ${e.message}")
+        }
+    }
+
     private fun stopAlertSound() {
         alertSoundJob?.cancel()
         alertSoundJob = null
+        runCatching {
+            alertMediaPlayer?.let { player ->
+                if (player.isPlaying) player.stop()
+                player.release()
+            }
+        }
+        alertMediaPlayer = null
+        runCatching {
+            alertRingtone?.let { r ->
+                if (r.isPlaying) r.stop()
+            }
+        }
+        alertRingtone = null
+        runCatching { alertVibrator?.cancel() }
+        alertVibrator = null
     }
 
     private fun postDrivingAlert(detectionId: String) {
@@ -726,33 +964,32 @@ class DrivingTrackingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
         )
 
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+        val launchIntent = Intent(this, `in`.raahi.app.MainActivity::class.java).apply {
             putExtra("show_driving_confirmation", true)
             putExtra("detection_id", detectionId)
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
 
-        val pendingIntent = launchIntent?.let {
-            PendingIntent.getActivity(
-                this,
-                ALERT_NOTIFICATION_ID,
-                it,
-                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-            )
-        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            ALERT_NOTIFICATION_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        )
 
         val builder = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
 
         val notification = builder
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Are you driving your car?")
-            .setContentText("Raahi detected vehicle motion. Confirm to track distance.")
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentText("Raahi detected motion. Tap to start counting KMs.")
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
             .setAutoCancel(true)
-            .apply {
-                if (pendingIntent != null) setContentIntent(pendingIntent)
-            }
+            .setContentIntent(pendingIntent)
+            .setFullScreenIntent(pendingIntent, true)
             .addAction(
                 0,
                 "Yes, I'm driving",

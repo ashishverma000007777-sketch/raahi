@@ -213,8 +213,8 @@ fun TripOverviewScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        color = RaahiGlass,
+                        border = BorderStroke(1.dp, RaahiBorder),
                         shadowElevation = 2.dp
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -246,7 +246,7 @@ fun TripOverviewScreen(
                                             modifier = Modifier
                                                 .size(6.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF22C55E))
+                                                .background(RaahiHudCyan)
                                         )
                                         Text(
                                             text = "Verified Google Map Route",
@@ -262,13 +262,13 @@ fun TripOverviewScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFFF8FAFC))
+                                    .background(RaahiGlassStrong)
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = trip.title,
-                                    color = Color(0xFF0F172A),
+                                    color = RaahiText,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 17.sp,
                                     fontFamily = RaahiDisplayFont,
@@ -283,13 +283,13 @@ fun TripOverviewScreen(
                                     Icon(
                                         Icons.Filled.Place,
                                         contentDescription = null,
-                                        tint = Color(0xFF16A34A),
+                                        tint = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7),
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = trip.startLocationName,
-                                        color = Color(0xFF475569),
+                                        color = RaahiTextDim,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -299,7 +299,7 @@ fun TripOverviewScreen(
 
                                     Text(
                                         text = " → ",
-                                        color = Color(0xFF94A3B8),
+                                        color = RaahiTextFaint,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -314,7 +314,7 @@ fun TripOverviewScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = trip.destLocationName,
-                                        color = Color(0xFF0F172A),
+                                        color = RaahiText,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -331,8 +331,8 @@ fun TripOverviewScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                            color = if (RaahiIsDark) Color(0xFF281F0E) else Color(0xFFFFFBEB),
+                            border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF4A371F) else Color(0xFFFDE68A))
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -342,7 +342,7 @@ fun TripOverviewScreen(
                                 Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(20.dp))
                                 Text(
                                     trip.weatherWarning,
-                                    color = Color(0xFF92400E),
+                                    color = if (RaahiIsDark) Color(0xFFFDE68A) else Color(0xFF92400E),
                                     fontSize = 12.5.sp,
                                     lineHeight = 16.sp,
                                     fontWeight = FontWeight.Medium
@@ -388,7 +388,7 @@ fun TripOverviewScreen(
                                 value = fuelVal,
                                 subtext = fuelCost,
                                 icon = Icons.Outlined.LocalGasStation,
-                                accentColor = Color(0xFF16A34A),
+                                accentColor = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7),
                                 modifier = Modifier.weight(1f)
                             )
 
@@ -400,7 +400,7 @@ fun TripOverviewScreen(
                                 value = tollVal,
                                 subtext = tollSub,
                                 icon = Icons.Outlined.Toll,
-                                accentColor = if (s.tollAvailable) Color(0xFF059669) else Color(0xFF94A3B8),
+                                accentColor = if (s.tollAvailable) RaahiHudCyan else RaahiTextFaint,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -409,8 +409,8 @@ fun TripOverviewScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFECFDF5),
-                            border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+                            color = if (RaahiIsDark) Color(0xFF0F2638) else if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
+                            border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF1E4A6E) else Color(0xFFBAE6FD))
                         ) {
                             Row(
                                 modifier = Modifier
@@ -424,7 +424,7 @@ fun TripOverviewScreen(
                                         "ESTIMATED TOTAL TRIP BUDGET",
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF065F46),
+                                        color = if (RaahiIsDark) RaahiHudCyan else if (RaahiIsDark) RaahiHudCyan else Color(0xFF0369A1),
                                         letterSpacing = 0.5.sp
                                     )
                                     val budgetSub = if (s.costPerKm != null) {
@@ -432,14 +432,14 @@ fun TripOverviewScreen(
                                     } else {
                                         if (s.tollAvailable) "Fuel & Tolls included" else "Estimated fuel only (tolls unavailable)"
                                     }
-                                    Text(budgetSub, fontSize = 11.sp, color = Color(0xFF047857))
+                                    Text(budgetSub, fontSize = 11.sp, color = if (RaahiIsDark) Color(0xFFBAE6FD) else Color(0xFF0284C7))
                                 }
                                 val totalStr = s.totalEstimatedBudget?.let { "₹${it.toInt()}" } ?: "—"
                                 Text(
                                     text = totalStr,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF065F46),
+                                    color = if (RaahiIsDark) RaahiHudCyan else if (RaahiIsDark) RaahiHudCyan else Color(0xFF0369A1),
                                     fontFamily = RaahiDisplayFont
                                 )
                             }
@@ -450,8 +450,8 @@ fun TripOverviewScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        color = RaahiGlass,
+                        border = BorderStroke(1.dp, RaahiBorder),
                         shadowElevation = 1.dp
                     ) {
                         Row(
@@ -469,13 +469,13 @@ fun TripOverviewScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(if (trip.weatherCondition != null) Color(0xFFE0F2FE) else Color(0xFFF1F5F9)),
+                                        .background(if (trip.weatherCondition != null) if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE) else RaahiGlassStrong),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (trip.weatherCondition != null) Icons.Outlined.WbSunny else Icons.Outlined.CloudOff,
                                         contentDescription = null,
-                                        tint = if (trip.weatherCondition != null) Color(0xFF0284C7) else Color(0xFF64748B),
+                                        tint = if (trip.weatherCondition != null) Color(0xFF0284C7) else RaahiTextDim,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -484,12 +484,12 @@ fun TripOverviewScreen(
                                         text = trip.weatherCondition ?: "Weather Unavailable",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F172A)
+                                        color = RaahiText
                                     )
                                     Text(
                                         text = if (trip.weatherCondition != null) "Open-Meteo live feed • Safe driving" else "Weather provider feed unreachable or offline",
                                         fontSize = 11.5.sp,
-                                        color = Color(0xFF64748B)
+                                        color = RaahiTextDim
                                     )
                                 }
                             }
@@ -505,8 +505,8 @@ fun TripOverviewScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color.White,
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    color = RaahiGlass,
+                                    border = BorderStroke(1.dp, RaahiBorder),
                                     shadowElevation = 1.dp
                                 ) {
                                     Row(
@@ -525,18 +525,18 @@ fun TripOverviewScreen(
                                                     modifier = Modifier
                                                         .size(22.dp)
                                                         .clip(CircleShape)
-                                                        .background(Color(0xFFFFF7ED)),
+                                                        .background(if (RaahiIsDark) Color(0xFF2B1D12) else Color(0xFFFFF7ED)),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(Icons.Outlined.LocalGasStation, contentDescription = null, tint = RaahiOrange, modifier = Modifier.size(13.dp))
                                                 }
-                                                Text(stop.name, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(stop.name, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = RaahiText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                             Spacer(Modifier.height(2.dp))
                                             Text(
                                                 "~${stop.distanceAlongRouteKm} km into route • Detour +${stop.detourKm} km",
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF64748B)
+                                                color = RaahiTextDim
                                             )
                                         }
 
@@ -563,8 +563,8 @@ fun TripOverviewScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                color = RaahiGlass,
+                                border = BorderStroke(1.dp, RaahiBorder)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(14.dp),
@@ -574,7 +574,7 @@ fun TripOverviewScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.LocalGasStation,
                                         contentDescription = null,
-                                        tint = Color(0xFF94A3B8),
+                                        tint = RaahiTextFaint,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Column {
@@ -582,12 +582,12 @@ fun TripOverviewScreen(
                                             "No fuel stations indexed on route",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF334155)
+                                            color = RaahiText
                                         )
                                         Text(
                                             "No verified stations along this specific highway corridor in database. Keep tank filled before departure.",
                                             fontSize = 11.5.sp,
-                                            color = Color(0xFF64748B),
+                                            color = RaahiTextDim,
                                             lineHeight = 15.sp
                                         )
                                     }
@@ -605,8 +605,8 @@ fun TripOverviewScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color.White,
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    color = RaahiGlass,
+                                    border = BorderStroke(1.dp, RaahiBorder),
                                     shadowElevation = 1.dp
                                 ) {
                                     Row(
@@ -624,9 +624,9 @@ fun TripOverviewScreen(
                                                 Surface(
                                                     shape = RoundedCornerShape(4.dp),
                                                     color = when (stop.type) {
-                                                        "dhaba" -> Color(0xFFFEF3C7)
-                                                        "toilet" -> Color(0xFFE0F2FE)
-                                                        else -> Color(0xFFF1F5F9)
+                                                        "dhaba" -> if (RaahiIsDark) Color(0xFF2D230E) else Color(0xFFFEF3C7)
+                                                        "toilet" -> if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE)
+                                                        else -> RaahiGlassStrong
                                                     }
                                                 ) {
                                                     Text(
@@ -634,9 +634,9 @@ fun TripOverviewScreen(
                                                         fontSize = 9.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = when (stop.type) {
-                                                            "dhaba" -> Color(0xFF92400E)
-                                                            "toilet" -> Color(0xFF0369A1)
-                                                            else -> Color(0xFF334155)
+                                                            "dhaba" -> if (RaahiIsDark) Color(0xFFFDE68A) else Color(0xFF92400E)
+                                                            "toilet" -> if (RaahiIsDark) RaahiHudCyan else Color(0xFF0369A1)
+                                                            else -> RaahiText
                                                         },
                                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                                     )
@@ -645,7 +645,7 @@ fun TripOverviewScreen(
                                                     stop.name,
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF1E293B),
+                                                    color = RaahiText,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -654,7 +654,7 @@ fun TripOverviewScreen(
                                             Text(
                                                 "~${stop.distanceAlongRouteKm} km into trip • Detour +${stop.detourKm} km",
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF64748B)
+                                                color = RaahiTextDim
                                             )
                                         }
 
@@ -683,13 +683,13 @@ fun TripOverviewScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                color = RaahiGlass,
+                                border = BorderStroke(1.dp, RaahiBorder)
                             ) {
                                 Text(
                                     "No highway rest stops indexed along corridor. Schedule rest breaks every 2-3 hours.",
                                     fontSize = 11.5.sp,
-                                    color = Color(0xFF64748B),
+                                    color = RaahiTextDim,
                                     modifier = Modifier.padding(12.dp)
                                 )
                             }
@@ -723,7 +723,7 @@ fun TripOverviewScreen(
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, Color(0xFF0284C7)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color(0xFFF0F9FF)
+                            containerColor = if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFF0F9FF)
                         )
                     ) {
                         Icon(
@@ -790,8 +790,8 @@ private fun OverviewMetricCard(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
         shadowElevation = 1.dp
     ) {
         Column(
@@ -813,7 +813,7 @@ private fun OverviewMetricCard(
                 }
                 Text(
                     text = label,
-                    color = Color(0xFF64748B),
+                    color = RaahiTextDim,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.4.sp,
@@ -823,7 +823,7 @@ private fun OverviewMetricCard(
             }
             Text(
                 text = value,
-                color = Color(0xFF0F172A),
+                color = RaahiText,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = RaahiDisplayFont,
@@ -833,7 +833,7 @@ private fun OverviewMetricCard(
             if (subtext != null) {
                 Text(
                     text = subtext,
-                    color = Color(0xFF94A3B8),
+                    color = RaahiTextFaint,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -849,8 +849,8 @@ private fun FuelStopCard(stop: TripStopDto, index: Int) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
         shadowElevation = 1.dp
     ) {
         Row(
@@ -861,7 +861,7 @@ private fun FuelStopCard(stop: TripStopDto, index: Int) {
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFEF3C7)),
+                    .background(if (RaahiIsDark) Color(0xFF2D230E) else Color(0xFFFEF3C7)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -875,7 +875,7 @@ private fun FuelStopCard(stop: TripStopDto, index: Int) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     stop.name,
-                    color = Color(0xFF0F172A),
+                    color = RaahiText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.5.sp,
                     maxLines = 1,
@@ -885,7 +885,7 @@ private fun FuelStopCard(stop: TripStopDto, index: Int) {
                 val distStr = if (stop.distanceKm != null) "At ~${stop.distanceKm.toInt()} km" else "On route"
                 Text(
                     "$distStr · ${stop.amenities ?: "Fuel station"}",
-                    color = Color(0xFF64748B),
+                    color = RaahiTextDim,
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -895,7 +895,7 @@ private fun FuelStopCard(stop: TripStopDto, index: Int) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         "₹${String.format(Locale.ROOT, "%.2f", stop.pricePerLitre)}/L",
-                        color = Color(0xFF16A34A),
+                        color = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7),
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp
                     )
@@ -910,8 +910,8 @@ private fun PitStopCard(stop: TripStopDto) {
     Surface(
         modifier = Modifier.width(180.dp),
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -922,9 +922,9 @@ private fun PitStopCard(stop: TripStopDto) {
                 Text("Pit Stop", color = RaahiOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
-            Text(stop.name, color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stop.name, color = RaahiText, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
-            Text(stop.amenities ?: "Food & Rest", color = Color(0xFF64748B), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stop.amenities ?: "Food & Rest", color = RaahiTextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -934,21 +934,21 @@ private fun MechanicRouteCard(mech: TripStopDto) {
     Surface(
         modifier = Modifier.width(190.dp),
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(Icons.Filled.Build, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(15.dp))
-                Text("Verified Mechanic", color = Color(0xFF16A34A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Filled.Build, contentDescription = null, tint = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7), modifier = Modifier.size(15.dp))
+                Text("Verified Mechanic", color = if (RaahiIsDark) RaahiHudCyan else Color(0xFF0284C7), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
-            Text(mech.name, color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(mech.name, color = RaahiText, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
-            Text(mech.amenities ?: "Roadside repair", color = Color(0xFF64748B), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(mech.amenities ?: "Roadside repair", color = RaahiTextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -5,9 +5,19 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class CommerceRepository @Inject constructor(private val api: RaahiApi) {
+class CommerceRepository @Inject constructor(
+    private val api: RaahiApi,
+    private val liveFuelRateService: LiveFuelRateService,
+) {
 
-    suspend fun fuelRates(): List<FuelRateDto> = apiCall { api.fuelRates() }
+    suspend fun fuelRates(forceRefresh: Boolean = false): List<FuelRateDto> {
+        val backend = runCatching { apiCall { api.fuelRates() } }.getOrDefault(emptyList())
+        val resolved = liveFuelRateService.resolveRates(backend, forceRefresh = forceRefresh)
+        if (resolved.isEmpty()) {
+            return apiCall { api.fuelRates() }
+        }
+        return resolved
+    }
 
     suspend fun shopProducts(category: String? = null): List<ShopProductDto> = apiCall { api.shopProducts(category) }
 

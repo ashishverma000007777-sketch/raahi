@@ -356,7 +356,7 @@ fun IntercityCreateTripScreen(
                 Icon(
                     Icons.Default.CheckCircle,
                     contentDescription = null,
-                    tint = Color(0xFF238765),
+                    tint = RaahiHudCyan,
                     modifier = Modifier.size(48.dp)
                 )
             },
@@ -613,7 +613,7 @@ fun IntercityCreateTripScreen(
                                         modifier = Modifier
                                             .size(28.dp)
                                             .background(
-                                                if (isOwner) RaahiCoralPrimary.copy(alpha = 0.15f) else Color(0xFFE2E8F0),
+                                                if (isOwner) RaahiCoralPrimary.copy(alpha = 0.15f) else RaahiBorder,
                                                 CircleShape
                                             ),
                                         contentAlignment = Alignment.Center,
@@ -653,11 +653,11 @@ fun IntercityCreateTripScreen(
                         // AGENT Option
                         val isAgent = rideType == "AGENT"
                         val agentBorderColor by animateColorAsState(
-                            if (isAgent) Color(0xFF5E35B1) else RaahiCardBorder,
+                            if (isAgent) RaahiHudViolet else RaahiCardBorder,
                             label = "agentBorder"
                         )
                         val agentBgColor by animateColorAsState(
-                            if (isAgent) Color(0xFFEDE7F6) else RaahiLightBg,
+                            if (isAgent) (if (RaahiIsDark) Color(0xFF231942) else Color(0xFFEDE7F6)) else RaahiLightBg,
                             label = "agentBg"
                         )
 
@@ -685,7 +685,7 @@ fun IntercityCreateTripScreen(
                                         modifier = Modifier
                                             .size(28.dp)
                                             .background(
-                                                if (isAgent) Color(0xFF5E35B1).copy(alpha = 0.15f) else Color(0xFFE2E8F0),
+                                                if (isAgent) Color(0xFF5E35B1).copy(alpha = 0.2f) else RaahiGlassStrong,
                                                 CircleShape
                                             ),
                                         contentAlignment = Alignment.Center,
@@ -693,7 +693,7 @@ fun IntercityCreateTripScreen(
                                         Icon(
                                             Icons.Outlined.SupportAgent,
                                             contentDescription = null,
-                                            tint = if (isAgent) Color(0xFF5E35B1) else RaahiTextDim,
+                                            tint = if (isAgent) RaahiHudViolet else RaahiTextDim,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -701,7 +701,7 @@ fun IntercityCreateTripScreen(
                                         Icon(
                                             Icons.Default.CheckCircle,
                                             contentDescription = "Selected",
-                                            tint = Color(0xFF5E35B1),
+                                            tint = RaahiHudViolet,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -711,12 +711,12 @@ fun IntercityCreateTripScreen(
                                     "Travel Agent",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.5.sp,
-                                    color = if (isAgent) Color(0xFF4527A0) else RaahiText,
+                                    color = if (isAgent) (if (RaahiIsDark) RaahiHudViolet else Color(0xFF4527A0)) else RaahiText,
                                 )
                                 Text(
                                     "Commission & Terms",
                                     fontSize = 11.sp,
-                                    color = if (isAgent) Color(0xFF5E35B1) else RaahiTextDim,
+                                    color = if (isAgent) (if (RaahiIsDark) RaahiHudViolet else Color(0xFF5E35B1)) else RaahiTextDim,
                                     fontWeight = if (isAgent) FontWeight.Medium else FontWeight.Normal,
                                 )
                             }
@@ -728,7 +728,7 @@ fun IntercityCreateTripScreen(
             // Error Banner if present
             if (actionError != null) {
                 Surface(
-                    color = Color(0xFFFFECEC),
+                    color = if (RaahiIsDark) Color(0xFF2C1219) else Color(0xFFFFECEC),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, RaahiSosRed),
                     modifier = Modifier.fillMaxWidth()
@@ -832,7 +832,7 @@ fun IntercityCreateTripScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(16.dp)
-                                        .background(Color(0xFF238765), CircleShape)
+                                        .background(RaahiHudCyan, CircleShape)
                                         .border(2.dp, Color.White, CircleShape)
                                 )
                                 Box(
@@ -851,7 +851,7 @@ fun IntercityCreateTripScreen(
                                     "PICKUP ORIGIN",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF238765),
+                                    color = RaahiHudCyan,
                                     letterSpacing = 0.5.sp
                                 )
                                 OutlinedTextField(
@@ -962,7 +962,7 @@ fun IntercityCreateTripScreen(
 
                     if (isSameCity) {
                         Surface(
-                            color = Color(0xFFFFECEC),
+                            color = if (RaahiIsDark) Color(0xFF2C1219) else Color(0xFFFFECEC),
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, RaahiSosRed.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
@@ -1054,7 +1054,7 @@ fun IntercityCreateTripScreen(
                         }
                     } else if (routeError != null) {
                         Surface(
-                            color = Color(0xFFFFECEC),
+                            color = if (RaahiIsDark) Color(0xFF2C1219) else Color(0xFFFFECEC),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, RaahiSosRed.copy(alpha = 0.5f)),
                             modifier = Modifier.fillMaxWidth(),
@@ -1130,48 +1130,48 @@ fun IntercityCreateTripScreen(
                             if (rideType == "OWNER") {
                                 Surface(
                                     modifier = Modifier.weight(1f),
-                                    color = Color(0xFFF0FDF4),
+                                    color = if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
                                     shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                                    border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF1E4A6E) else Color(0xFFBAE6FD)),
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(Icons.Outlined.Payments, contentDescription = null, tint = Color(0xFF15803D), modifier = Modifier.size(14.dp))
-                                            Text("SUGGESTED", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                                            Icon(Icons.Outlined.Payments, contentDescription = null, tint = RaahiHudCyan, modifier = Modifier.size(14.dp))
+                                            Text("SUGGESTED", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = RaahiHudCyan)
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             "₹$suggestedFare",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp,
-                                            color = Color(0xFF15803D)
+                                            color = RaahiHudCyan
                                         )
                                     }
                                 }
                             } else {
                                 Surface(
                                     modifier = Modifier.weight(1f),
-                                    color = Color(0xFFF5F3FF),
+                                    color = if (RaahiIsDark) Color(0xFF231942) else Color(0xFFF5F3FF),
                                     shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
+                                    border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF43307A) else Color(0xFFDDD6FE)),
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(Icons.Outlined.Payments, contentDescription = null, tint = Color(0xFF6D28D9), modifier = Modifier.size(14.dp))
-                                            Text("NET PAYOUT", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6D28D9))
+                                            Icon(Icons.Outlined.Payments, contentDescription = null, tint = RaahiHudViolet, modifier = Modifier.size(14.dp))
+                                            Text("NET PAYOUT", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = RaahiHudViolet)
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             if (isAgentFareValid) "₹${calculatedDriverPayout.toInt()}" else "--",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp,
-                                            color = Color(0xFF6D28D9)
+                                            color = RaahiHudViolet
                                         )
                                     }
                                 }
@@ -1688,9 +1688,9 @@ fun IntercityCreateTripScreen(
                     } else {
                         // AGENT COMMERCIAL TERMS (Streamlined Flow)
                         Surface(
-                            color = Color(0xFFF3E8FF),
+                            color = if (RaahiIsDark) Color(0xFF231942) else Color(0xFFF3E8FF),
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color(0xFFD8B4FE)),
+                            border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF43307A) else Color(0xFFD8B4FE)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1698,7 +1698,7 @@ fun IntercityCreateTripScreen(
                                     "${pickupCity.uppercase()} → ${destCity.uppercase()}",
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 14.sp,
-                                    color = Color(0xFF6B21A8)
+                                    color = if (RaahiIsDark) Color(0xFFDDD6FE) else Color(0xFF6B21A8)
                                 )
                                 Text("Customer pays direct cash to driver. Driver remits commission to agent.", fontSize = 11.5.sp, color = RaahiTextDim)
                             }
@@ -1744,9 +1744,9 @@ fun IntercityCreateTripScreen(
 
                         // Real-Time Driver Payout Calculation Card
                         Surface(
-                            color = Color(0xFFF0FDF4),
+                            color = if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                            border = BorderStroke(1.dp, if (RaahiIsDark) Color(0xFF1E4A6E) else Color(0xFFBAE6FD)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1762,19 +1762,19 @@ fun IntercityCreateTripScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text("Agency Commission", fontSize = 12.sp, color = RaahiTextDim)
-                                    Text("- ₹${comm.toInt()}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color(0xFF7C3AED))
+                                    Text("- ₹${comm.toInt()}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = RaahiHudViolet)
                                 }
-                                HorizontalDivider(color = Color(0xFFBBF7D0), modifier = Modifier.padding(vertical = 4.dp))
+                                HorizontalDivider(color = RaahiBorderSoft, modifier = Modifier.padding(vertical = 4.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text("DRIVER NET PAYOUT", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF15803D))
+                                        Text("DRIVER NET PAYOUT", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = RaahiHudCyan)
                                         Text("Direct cash payout to driver", fontSize = 10.5.sp, color = RaahiTextDim)
                                     }
-                                    Text("₹${calculatedDriverPayout.toInt()}", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFF15803D))
+                                    Text("₹${calculatedDriverPayout.toInt()}", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = RaahiHudCyan)
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
@@ -1985,15 +1985,15 @@ fun IntercityCreateTripScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("Agent Commission", fontSize = 12.sp, color = RaahiTextDim)
-                                Text("₹${comm.toInt()}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color(0xFF7C3AED))
+                                Text("₹${comm.toInt()}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = RaahiHudViolet)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Driver Payout", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF15803D))
-                                Text("₹${calculatedDriverPayout.toInt()}", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFF15803D))
+                                Text("Driver Payout", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = RaahiHudCyan)
+                                Text("₹${calculatedDriverPayout.toInt()}", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = RaahiHudCyan)
                             }
                         }
                     }

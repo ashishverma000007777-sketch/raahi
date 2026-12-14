@@ -15,13 +15,13 @@ object ThemeManager {
     const val THEME_LIGHT = "Light"
 
     private var prefs: SharedPreferences? = null
-    private val _themeFlow = MutableStateFlow(THEME_LIGHT)
+    private val _themeFlow = MutableStateFlow(THEME_DARK)
     val themeFlow: StateFlow<String> = _themeFlow.asStateFlow()
 
     fun init(context: Context) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val savedTheme = prefs?.getString(KEY_THEME, THEME_LIGHT) ?: THEME_LIGHT
+            val savedTheme = prefs?.getString(KEY_THEME, THEME_DARK) ?: THEME_DARK
             _themeFlow.value = savedTheme
         }
     }

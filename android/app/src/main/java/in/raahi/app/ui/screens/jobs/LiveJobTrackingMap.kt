@@ -318,14 +318,14 @@ fun LiveJobTrackingMap(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFFFFFBEB))
-                        .border(1.dp, Color(0xFFFDE68A), RoundedCornerShape(8.dp))
+                        .background(if (RaahiIsDark) Color(0xFF281F0E) else Color(0xFFFFFBEB))
+                        .border(1.dp, if (RaahiIsDark) Color(0xFF4A371F) else Color(0xFFFDE68A), RoundedCornerShape(8.dp))
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "Google Routes pending API activation · Showing live pins",
                         fontSize = 10.5.sp,
-                        color = Color(0xFF92400E),
+                        color = if (RaahiIsDark) Color(0xFFFDE68A) else Color(0xFF92400E),
                         fontWeight = FontWeight.Medium,
                     )
                 }

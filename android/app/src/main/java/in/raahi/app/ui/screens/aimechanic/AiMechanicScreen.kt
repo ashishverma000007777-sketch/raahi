@@ -132,7 +132,7 @@ fun AiMechanicScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Column(Modifier.weight(1f)) {
                     HeaderRow(onBack = {
                         if (step == 2 && state.messages.isEmpty()) {
@@ -337,7 +337,7 @@ private fun VehicleContextCard(vehicle: VehicleDto) {
                     .width(56.dp)
                     .height(40.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFFF1F5F9)),
+                    .background(RaahiGlassStrong),
                 contentAlignment = Alignment.Center
             ) {
                 VehicleIllustration(

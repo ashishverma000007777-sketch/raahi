@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,7 +68,7 @@ class NotificationsViewModel @Inject constructor(
 fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = RaahiText) }
                 Text("Notifications", color = RaahiText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -90,8 +91,8 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationsViewModel = 
                                 Modifier
                                     .fillMaxWidth()
                                     .background(
-                                        if (n.read) androidx.compose.ui.graphics.Color.White
-                                        else androidx.compose.ui.graphics.Color(0xFFFFF5F0),
+                                        if (n.read) RaahiGlass
+                                        else if (RaahiIsDark) Color(0xFF1F1915) else Color(0xFFFFF5F0),
                                         RaahiShapeMedium
                                     )
                                     .border(

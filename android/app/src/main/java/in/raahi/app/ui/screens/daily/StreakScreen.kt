@@ -127,7 +127,7 @@ fun StreakScreen(
             .fillMaxSize()
             .background(RaahiBg)
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             RaahiScreenHeader(
                 title = "Daily Streak",
                 onBack = onBack,
@@ -172,7 +172,7 @@ fun StreakScreen(
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(26.dp),
-                        background = Color.White,
+                        background = RaahiGlass,
                         borderColor = RaahiBorderSoft
                     ) {
                         Column(
@@ -297,7 +297,7 @@ fun StreakScreen(
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(22.dp),
-                        background = Color.White,
+                        background = RaahiGlass,
                         borderColor = RaahiBorderSoft
                     ) {
                         Column(
@@ -409,7 +409,7 @@ fun StreakScreen(
                         Spacer(Modifier.height(16.dp))
                         GlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            background = Color(0xFFFFFBEB),
+                            background = if (RaahiIsDark) Color(0xFF281F0E) else Color(0xFFFFFBEB),
                             borderColor = RaahiAmber.copy(alpha = 0.4f)
                         ) {
                             Row(

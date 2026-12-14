@@ -80,7 +80,7 @@ fun IntercityAgentDashboardScreen(
                         onClick = onCreateTrip,
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = RaahiPrimaryTeal,
+                            containerColor = RaahiPrimary,
                             contentColor = Color.White,
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -96,7 +96,7 @@ fun IntercityAgentDashboardScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onCreateTrip,
-                containerColor = RaahiPrimaryTeal,
+                containerColor = RaahiPrimary,
                 contentColor = Color.White,
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Post Trip")
@@ -259,12 +259,12 @@ private fun AgentTripCard(
                         Text(trip.vehicleCategory, color = RaahiPrimaryTeal, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                     }
                     Surface(
-                        color = if (trip.status == "COMPLETED") Color(0xFFE8F8F0) else RaahiLightTeal,
+                        color = if (trip.status == "COMPLETED") (if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE)) else RaahiLightTeal,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             trip.status,
-                            color = if (trip.status == "COMPLETED") Color(0xFF22B573) else RaahiPrimaryTeal,
+                            color = if (trip.status == "COMPLETED") RaahiHudCyan else RaahiPrimaryTeal,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

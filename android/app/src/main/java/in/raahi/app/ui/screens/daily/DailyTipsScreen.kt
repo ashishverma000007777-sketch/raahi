@@ -145,7 +145,7 @@ private fun DailyTipDetailCard(tip: TipDto) {
         modifier = Modifier
             .fillMaxWidth()
             .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-            .background(Color.White, RoundedCornerShape(20.dp))
+            .background(RaahiGlass, RoundedCornerShape(20.dp))
             .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
             .padding(24.dp)
     ) {
@@ -247,7 +247,7 @@ private fun DailyTipLoadingSkeleton() {
         modifier = Modifier
             .fillMaxWidth()
             .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-            .background(Color.White, RoundedCornerShape(20.dp))
+            .background(RaahiGlass, RoundedCornerShape(20.dp))
             .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
             .padding(22.dp)
     ) {
@@ -290,7 +290,7 @@ private fun DailyTipErrorCard(errorMessage: String, onRetry: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-            .background(Color.White, RoundedCornerShape(20.dp))
+            .background(RaahiGlass, RoundedCornerShape(20.dp))
             .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -342,7 +342,7 @@ private fun DailyTipEmptyCard(onRefresh: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x10000000))
-            .background(Color.White, RoundedCornerShape(20.dp))
+            .background(RaahiGlass, RoundedCornerShape(20.dp))
             .border(1.dp, RaahiBorderSoft, RoundedCornerShape(20.dp))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Light cream window theme matching the new UI design reference -->
-    <style name="Theme.Raahi" parent="android:Theme.Material.Light.NoActionBar">
+    <!-- Futuristic Obsidian Cockpit window theme -->
+    <style name="Theme.Raahi" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/raahi_navy_background</item>
         <item name="android:statusBarColor">@color/raahi_navy_background</item>
         <item name="android:navigationBarColor">@color/raahi_navy_background</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:colorAccent">@color/raahi_orange_accent</item>
     </style>
@@ -16,7 +16,7 @@
         <item name="android:windowBackground">@color/raahi_splash_background</item>
         <item name="android:statusBarColor">@color/raahi_splash_background</item>
         <item name="android:navigationBarColor">@color/raahi_splash_background</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

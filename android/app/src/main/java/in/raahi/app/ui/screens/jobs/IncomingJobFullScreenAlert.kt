@@ -176,7 +176,7 @@ fun IncomingJobFullScreenAlert(
                                     text = "₹${job.rewardAmount.toInt()}",
                                     fontSize = 34.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF10B981) // High-contrast emerald green
+                                    color = RaahiHudCyan
                                 )
                                 Text(
                                     text = "Direct cash / UPI payout",
@@ -189,13 +189,13 @@ fun IncomingJobFullScreenAlert(
                                 modifier = Modifier
                                     .size(54.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF10B981).copy(alpha = 0.15f)),
+                                    .background(RaahiHudCyan.copy(alpha = 0.15f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Payments,
                                     contentDescription = "Reward",
-                                    tint = Color(0xFF10B981),
+                                    tint = RaahiHudCyan,
                                     modifier = Modifier.size(28.dp)
                                 )
                             }
@@ -488,12 +488,12 @@ fun SlideToAcceptButton(
             .background(
                 Brush.horizontalGradient(
                     listOf(
-                        Color(0xFF059669), // Emerald 600
-                        Color(0xFF10B981)  // Emerald 500
+                        Color(0xFF0284C7),
+                        RaahiPrimary
                     )
                 )
             )
-            .border(1.dp, Color(0xFF34D399).copy(alpha = 0.4f), RoundedCornerShape(30.dp))
+            .border(1.dp, RaahiHudCyan.copy(alpha = 0.4f), RoundedCornerShape(30.dp))
             .onSizeChanged { containerWidthPx = it.width.toFloat() }
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart
@@ -549,7 +549,7 @@ fun SlideToAcceptButton(
             Icon(
                 imageVector = Icons.Default.KeyboardArrowRight,
                 contentDescription = "Slide",
-                tint = Color(0xFF059669),
+                tint = RaahiPrimary,
                 modifier = Modifier.size(28.dp)
             )
         }

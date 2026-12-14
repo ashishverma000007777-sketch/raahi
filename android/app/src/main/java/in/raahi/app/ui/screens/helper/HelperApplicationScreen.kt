@@ -51,7 +51,7 @@ fun HelperApplicationScreen(
     }
 
     Surface(Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             RaahiScreenHeader(
                 title = if (s.applying) "Become a Helper" else "Earn with Raahi",
                 subtitle = if (s.applying) "Step ${s.step.ordinal + 1} of ${WizardStep.entries.size} · ${s.step.title}" else null,

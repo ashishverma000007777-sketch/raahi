@@ -114,6 +114,17 @@ private fun MechanicsLoadedContent(
     context: Context,
 ) {
     var showFilterDialog by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf("Nearest") }
+
+    val sortedItems = remember(state.filteredItems, sortMode) {
+        when (sortMode) {
+            "Top rated" -> state.filteredItems.sortedByDescending { it.rating ?: 0.0 }
+            "Fastest" -> state.filteredItems.sortedWith(
+                compareByDescending<UnifiedMechanicItem> { it.isAvailable }.thenBy { it.distanceKm }
+            )
+            else -> state.filteredItems.sortedBy { it.distanceKm }
+        }
+    }
 
     if (showFilterDialog) {
         CategoryFilterDialog(
@@ -124,7 +135,7 @@ private fun MechanicsLoadedContent(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Simplified top search & control header
+        // Clean Available Helpers Header + Sort Pills matching Page 24
         MechanicsHeader(
             searchQuery = state.searchQuery,
             onSearchChange = viewModel::setSearchQuery,
@@ -137,13 +148,16 @@ private fun MechanicsLoadedContent(
             onRefresh = viewModel::retry,
             isRefreshing = state.isRefreshing,
             selectedCategory = state.selectedCategory,
+            nearbyCount = sortedItems.size,
+            sortMode = sortMode,
+            onSortChange = { sortMode = it },
             onOpenFilter = { showFilterDialog = true },
         )
 
         if (state.viewMode == MechanicsViewMode.LIST) {
-            // Full list view option
+            // Full list view matching Page 24 of RAAHI.pdf
             MechanicsListView(
-                items = state.filteredItems,
+                items = sortedItems,
                 onItemClick = { item ->
                     if (item.source == MechanicSource.VERIFIED && item.rawMechanic != null) {
                         onMechanicClick(item.rawMechanic.userId)
@@ -224,13 +238,16 @@ private fun MechanicsHeader(
     onRefresh: () -> Unit,
     isRefreshing: Boolean,
     selectedCategory: String,
+    nearbyCount: Int,
+    sortMode: String,
+    onSortChange: (String) -> Unit,
     onOpenFilter: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(RaahiGlass)
-            .border(1.dp, RaahiBorderSoft)
+            .background(RaahiBg2)
+            .statusBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
@@ -250,28 +267,27 @@ private fun MechanicsHeader(
                 Spacer(Modifier.width(6.dp))
                 Column {
                     Text(
-                        "Mechanics & Garages",
+                        "Available helpers",
                         color = RaahiText,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
                         fontFamily = RaahiDisplayFont,
                     )
                     Text(
-                        "Real-time roadside assistance",
+                        "$selectedCategory · $nearbyCount nearby",
                         color = RaahiTextDim,
-                        fontSize = 10.5.sp,
+                        fontSize = 12.5.sp,
                     )
                 }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Category Filter Button with active indicator
                 Box {
                     IconButton(onClick = onOpenFilter, modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Outlined.Tune,
                             contentDescription = "Filter categories",
-                            tint = if (selectedCategory != "All") RaahiPrimaryTeal else RaahiTextDim,
+                            tint = if (selectedCategory != "All") RaahiOrange else RaahiText,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -282,27 +298,57 @@ private fun MechanicsHeader(
                                 .padding(top = 6.dp, end = 6.dp)
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(RaahiPrimaryTeal)
+                                .background(RaahiOrange)
                         )
                     }
                 }
 
-                // View mode toggle (Map vs List)
                 IconButton(onClick = onToggleViewMode, modifier = Modifier.size(36.dp)) {
                     Icon(
                         if (viewMode == MechanicsViewMode.MAP) Icons.Outlined.List else Icons.Outlined.Map,
                         contentDescription = "Toggle view",
-                        tint = RaahiPrimaryTeal,
+                        tint = RaahiOrange,
                         modifier = Modifier.size(20.dp),
                     )
                 }
 
-                // Refresh Button
                 IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp), enabled = !isRefreshing) {
                     if (isRefreshing) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = RaahiPrimaryTeal)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = RaahiOrange)
                     } else {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Refresh", tint = RaahiTextDim, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Sort pills: Nearest, Top rated, Fastest
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("Nearest", "Top rated", "Fastest").forEach { mode ->
+                val active = sortMode == mode
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (active) Color(0x2600E5FF) else RaahiGlass,
+                    border = BorderStroke(1.dp, if (active) RaahiHudCyan else RaahiBorder),
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable { onSortChange(mode) },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = mode,
+                            color = if (active) RaahiHudCyan else RaahiTextDim,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
@@ -756,19 +802,191 @@ private fun MechanicsListView(
         EmptyStateNotice()
     } else {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(items, key = { it.id }) { item ->
-                MechanicCarouselCard(
+            items(items.size) { index ->
+                val item = items[index]
+                AvailableHelperListCard(
                     item = item,
-                    isSelected = false,
+                    isClosest = index == 0,
                     onClick = { onItemClick(item) },
                     onCall = onCall,
                     onDirections = onDirections,
-                    modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvailableHelperListCard(
+    item: UnifiedMechanicItem,
+    isClosest: Boolean,
+    onClick: () -> Unit,
+    onCall: (String) -> Unit,
+    onDirections: (Double, Double) -> Unit,
+) {
+    val avatarColors = listOf(
+        RaahiNavy,
+        Color(0xFF3E5F8A),
+        RaahiGreen,
+        Color(0xFFA86A00),
+    )
+    val avatarColor = avatarColors[kotlin.math.abs(item.name.hashCode()) % avatarColors.size]
+    val initials = item.name.trim()
+        .split("\\s+".toRegex())
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString("") { it.first().uppercaseChar().toString() }
+        .ifBlank { "H" }
+    val etaMin = (item.distanceKm * 4.0).toInt().coerceIn(5, 45)
+    val tags = item.specializations
+        ?.split(",", "|", "·")
+        ?.map { it.trim() }
+        ?.filter { it.isNotBlank() }
+        ?.take(3)
+        ?: emptyList()
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, if (RaahiIsDark) RaahiGlassBorderBrush else SolidColor(RaahiBorderSoft)),
+        shadowElevation = if (RaahiIsDark) 8.dp else 2.dp,
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(avatarColor),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = initials,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = RaahiDisplayFont,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = item.name,
+                            color = RaahiText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = RaahiDisplayFont,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isClosest) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(if (RaahiIsDark) Color(0xFF332111) else Color(0xFFFFE3CF), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Closest",
+                                    color = RaahiOrange,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    val ratingStr = item.rating?.let { "★ ${"%.1f".format(it)}" } ?: "★ New"
+                    val distStr = if (item.distanceKm >= 0) "${"%.1f".format(item.distanceKm)} km" else ""
+                    Text(
+                        text = listOfNotNull(ratingStr, distStr.takeIf { it.isNotBlank() }).joinToString(" · "),
+                        color = RaahiTextDim,
+                        fontSize = 13.sp,
+                    )
+                    if (tags.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            tags.forEach { tag ->
+                                Box(
+                                    modifier = Modifier
+                                        .background(if (RaahiIsDark) Color(0xFF1B2B48) else RaahiSoftBlueBg, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = tag,
+                                        color = if (RaahiIsDark) Color(0xFFDCE4F0) else RaahiNavyMedium,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "ETA $etaMin min",
+                    color = RaahiText,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!item.phone.isNullOrBlank()) {
+                        Surface(
+                            onClick = { onCall(item.phone) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = RaahiBg2,
+                            border = BorderStroke(1.dp, RaahiBorder),
+                        ) {
+                            Text(
+                                text = "Call",
+                                color = RaahiText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onClick,
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isClosest) RaahiOrange else RaahiBg2,
+                        border = if (isClosest) null else BorderStroke(1.5.dp, RaahiOrange),
+                    ) {
+                        Text(
+                            text = if (item.source == MechanicSource.VERIFIED) "Request" else "Directions",
+                            color = if (isClosest) Color.White else RaahiOrange,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -827,14 +1045,14 @@ private fun RecenterFloatingButton(
             .size(42.dp)
             .shadow(elevation = 5.dp, shape = CircleShape)
             .clip(CircleShape)
-            .background(RaahiBrandGradient)
+            .background(RaahiLimeGradient)
             .clickable(onClick = onClick, enabled = !isRecentering),
         contentAlignment = Alignment.Center,
     ) {
         if (isRecentering) {
-            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(color = RaahiLimeInk, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
         } else {
-            Icon(Icons.Outlined.MyLocation, contentDescription = "Recenter", tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.MyLocation, contentDescription = "Recenter", tint = RaahiLimeInk, modifier = Modifier.size(20.dp))
         }
     }
 }

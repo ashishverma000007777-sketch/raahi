@@ -1,7 +1,9 @@
 package `in`.raahi.app.ui.screens.commerce
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,7 +18,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,7 +36,10 @@ import `in`.raahi.app.network.HelperCommissionDto
 import `in`.raahi.app.network.HelperEarningsDto
 import `in`.raahi.app.network.HelperStatusDto
 import `in`.raahi.app.network.LedgerEntryDto
+import `in`.raahi.app.ui.components.FuturisticHudBackdrop
+import `in`.raahi.app.ui.components.RaahiBottomNavBar
 import `in`.raahi.app.ui.components.RaahiCard
+import `in`.raahi.app.ui.components.RaahiTab
 import `in`.raahi.app.ui.theme.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -115,6 +125,7 @@ class WalletViewModel @Inject constructor(
 @Composable
 fun WalletScreen(
     onBack: () -> Unit,
+    onNavigateTab: ((RaahiTab) -> Unit)? = null,
     viewModel: WalletViewModel = hiltViewModel()
 ) {
     val state = viewModel.state
@@ -122,51 +133,61 @@ fun WalletScreen(
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
-    Scaffold(
-        containerColor = RaahiBg,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Payments & Wallet",
-                            fontWeight = FontWeight.Bold,
-                            color = RaahiText,
-                            fontSize = 18.sp,
-                            fontFamily = RaahiDisplayFont,
-                        )
-                        Text(
-                            text = "Commission settlement & earnings history",
-                            fontSize = 11.5.sp,
-                            color = RaahiTextDim,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Back",
-                            tint = RaahiText,
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.refresh() }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "Refresh",
-                            tint = RaahiText,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = RaahiBg,
-                    titleContentColor = RaahiText,
+    Box(modifier = Modifier.fillMaxSize().background(RaahiBg)) {
+        FuturisticHudBackdrop()
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                if (onNavigateTab != null) {
+                    RaahiBottomNavBar(current = RaahiTab.WALLET, onSelect = onNavigateTab)
+                }
+            },
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "RAAHI CYBER VAULT",
+                                color = if (RaahiIsDark) RaahiElectricLime else RaahiLimeDark,
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                            )
+                            Text(
+                                text = "Payments & Wallet",
+                                fontWeight = FontWeight.Bold,
+                                color = RaahiText,
+                                fontSize = 19.sp,
+                                fontFamily = RaahiDisplayFont,
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = "Back",
+                                tint = RaahiText,
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { viewModel.refresh() }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = "Refresh",
+                                tint = if (RaahiIsDark) RaahiElectricLime else RaahiLimeDark,
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = RaahiText,
+                    )
                 )
-            )
-        }
-    ) { padding ->
+            }
+        ) { padding ->
         when {
             state.loading -> Box(
                 modifier = Modifier
@@ -269,89 +290,131 @@ fun WalletScreen(
                         val balance = commission?.balance ?: status?.commissionBalance ?: 0.0
                         val canAccept = status?.canAcceptJobs ?: true
 
-                        // HERO: Balance Card
+                        // HERO: 3D Metallic Carbon Cyber-Vault Card
                         item {
                             Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                color = RaahiDarkSurface,
-                                border = BorderStroke(1.dp, Color(0xFF1E2D44)),
-                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .shadow(14.dp, RoundedCornerShape(24.dp), spotColor = RaahiElectricLime.copy(alpha = 0.22f)),
+                                shape = RoundedCornerShape(24.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, RaahiGlassBorderBrush),
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF161D2F), Color(0xFF0A0D16), Color(0xFF121827))
+                                            )
+                                        )
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Canvas(modifier = Modifier.matchParentSize()) {
+                                        drawCircle(
+                                            color = Color(0x1A4F8BFF),
+                                            radius = 96.dp.toPx(),
+                                            center = Offset(size.width * 0.9f, size.height * 0.15f),
+                                        )
+                                        drawCircle(
+                                            color = Color(0x1438BDF8),
+                                            radius = 70.dp.toPx(),
+                                            center = Offset(size.width * 0.1f, size.height * 0.85f),
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(14.dp)
                                     ) {
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.AccountBalanceWallet,
-                                                contentDescription = null,
-                                                tint = Color.White.copy(alpha = 0.85f),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Text(
-                                                text = "OUTSTANDING BALANCE",
-                                                color = Color.White.copy(alpha = 0.75f),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                letterSpacing = 0.6.sp,
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.AccountBalanceWallet,
+                                                    contentDescription = null,
+                                                    tint = RaahiElectricLime,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = "NET VAULT BALANCE",
+                                                    color = RaahiHudCyan,
+                                                    fontSize = 10.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = 1.sp,
+                                                )
+                                            }
+
+                                            Surface(
+                                                color = if (canAccept) Color(0xFF0F2638) else Color(0xFF330F17),
+                                                shape = RoundedCornerShape(50),
+                                                border = BorderStroke(1.dp, if (canAccept) RaahiHudCyan else RaahiError),
+                                            ) {
+                                                Text(
+                                                    text = if (canAccept) "● ELIGIBLE" else "● DUES HOLD",
+                                                    color = if (canAccept) RaahiHudCyan else RaahiSosDanger,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    fontSize = 10.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
                                         }
 
-                                        Surface(
-                                            color = if (canAccept) Color(0xFF14532D) else Color(0xFF5A2A2A),
-                                            shape = RoundedCornerShape(50),
-                                            border = BorderStroke(1.dp, if (canAccept) RaahiSuccess else RaahiError),
-                                        ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(
-                                                text = if (canAccept) "● Eligible for jobs" else "● Dues restricted",
+                                                text = formatWalletCurrency(balance, isDelta = false),
                                                 color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 36.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFamily = RaahiDisplayFont,
+                                            )
+                                            Text(
+                                                text = when {
+                                                    balance < 0 -> "Commission settlement pending on completed dispatches"
+                                                    balance == 0.0 -> "Zero outstanding dues — vault cleared"
+                                                    else -> "Available payout balance ready for settlement"
+                                                },
+                                                color = Color(0xFF9EB0CF),
+                                                fontSize = 12.sp,
                                             )
                                         }
-                                    }
 
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = formatWalletCurrency(balance, isDelta = false),
-                                            color = Color.White,
-                                            fontSize = 32.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontFamily = RaahiDisplayFont,
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(1.dp)
+                                                .background(Brush.horizontalGradient(listOf(Color(0x444F8BFF), Color(0x4438BDF8))))
                                         )
-                                        Text(
-                                            text = when {
-                                                balance < 0 -> "Commission due for completed services"
-                                                balance == 0.0 -> "All dues clear (₹0 outstanding)"
-                                                else -> "Available balance in your favor"
-                                            },
-                                            color = Color.White.copy(alpha = 0.70f),
-                                            fontSize = 12.5.sp,
-                                        )
-                                    }
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Button(
-                                            onClick = { showPaymentInfo = true },
-                                            colors = ButtonDefaults.buttonColors(containerColor = RaahiDeepTeal),
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("Settle Dues", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text(
+                                                text = "CARD // **** 4029",
+                                                color = Color(0xFF6B7C9D),
+                                                fontSize = 10.5.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                            )
+                                            Button(
+                                                onClick = { showPaymentInfo = true },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = RaahiElectricLime,
+                                                    contentColor = RaahiLimeInk,
+                                                ),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp)
+                                            ) {
+                                                Text("Settle Dues →", fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp)
+                                            }
                                         }
                                     }
                                 }
@@ -399,15 +462,31 @@ fun WalletScreen(
                                         else -> null
                                     }
                                     if (warning != null) {
+                                        val isDark = RaahiIsDark
+                                        val warnBg = if (due >= 50.0) {
+                                            if (isDark) Color(0xFF2D1219) else Color(0xFFFFECEC)
+                                        } else {
+                                            if (isDark) Color(0xFF2B1F0D) else Color(0xFFFFF7ED)
+                                        }
+                                        val warnBorder = if (due >= 50.0) {
+                                            RaahiRed.copy(alpha = 0.55f)
+                                        } else {
+                                            RaahiAmber.copy(alpha = 0.55f)
+                                        }
+                                        val warnText = if (due >= 50.0) {
+                                            if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                                        } else {
+                                            if (isDark) Color(0xFFFDE68A) else Color(0xFFC2410C)
+                                        }
                                         Surface(
-                                            color = if (due >= 50.0) Color(0xFFFFECEC) else Color(0xFFFFF7ED),
+                                            color = warnBg,
                                             shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, if (due >= 50.0) Color(0xFFFCA5A5) else Color(0xFFFDBA74)),
+                                            border = BorderStroke(1.dp, warnBorder),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Text(
                                                 text = warning,
-                                                color = if (due >= 50.0) Color(0xFFDC2626) else Color(0xFFC2410C),
+                                                color = warnText,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 modifier = Modifier.padding(10.dp),
@@ -541,14 +620,15 @@ fun WalletScreen(
             confirmButton = {
                 Button(
                     onClick = { showPaymentInfo = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = RaahiOrange),
-                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RaahiElectricLime, contentColor = RaahiLimeInk),
+                    shape = RoundedCornerShape(10.dp),
                 ) {
-                    Text("Got It")
+                    Text("Got It", fontWeight = FontWeight.Bold)
                 }
             }
         )
     }
+}
 }
 
 @Composable
@@ -558,26 +638,34 @@ private fun MetricCard(
     modifier: Modifier = Modifier,
     isNet: Boolean = false,
 ) {
+    val isDark = RaahiIsDark
+    val accent = if (isNet) RaahiGreen else (if (isDark) RaahiHudCyan else Color(0xFF008BA3))
     Surface(
         modifier = modifier,
-        color = RaahiBg2,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, RaahiBorderSoft),
-        shadowElevation = 1.dp,
+        color = RaahiGlass,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, if (isNet) RaahiGreen.copy(alpha = 0.4f) else RaahiBorder),
+        shadowElevation = if (isDark) 4.dp else 1.5.dp,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = label,
-                color = RaahiTextDim,
-                fontSize = 11.5.sp,
+                text = label.uppercase(),
+                color = RaahiTextFaint,
+                fontSize = 9.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = value,
-                color = if (isNet) Color(0xFF22B573) else RaahiText,
-                fontSize = 18.sp,
+                color = if (isNet) RaahiGreen else RaahiText,
+                fontSize = 19.sp,
+                fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
             )
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.width(24.dp).height(2.dp).background(accent))
         }
     }
 }
@@ -598,14 +686,14 @@ private fun WalletLedgerRow(entry: LedgerEntryDto) {
     }
 
     val badgeColor = when {
-        isDebit -> Color(0xFFE5484D)
-        isCredit -> Color(0xFF22B573)
+        isDebit -> RaahiRed
+        isCredit -> RaahiHudCyan
         else -> RaahiTextDim
     }
 
     val amountColor = when {
-        isDebit -> Color(0xFFE5484D)
-        isCredit -> Color(0xFF22B573)
+        isDebit -> RaahiRed
+        isCredit -> RaahiHudCyan
         else -> RaahiText
     }
 
@@ -624,10 +712,10 @@ private fun WalletLedgerRow(entry: LedgerEntryDto) {
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = RaahiBg2,
+        color = RaahiGlass,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, RaahiBorderSoft),
-        shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, RaahiBorder),
+        shadowElevation = if (RaahiIsDark) 4.dp else 1.5.dp,
     ) {
         Row(
             modifier = Modifier
@@ -635,10 +723,18 @@ private fun WalletLedgerRow(entry: LedgerEntryDto) {
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(badgeColor)
+            )
+            Spacer(Modifier.width(10.dp))
             // Icon
             Surface(
-                shape = CircleShape,
-                color = badgeColor.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(10.dp),
+                color = badgeColor.copy(alpha = 0.14f),
                 modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {

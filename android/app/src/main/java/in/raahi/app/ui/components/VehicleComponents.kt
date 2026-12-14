@@ -37,24 +37,24 @@ import `in`.raahi.app.ui.theme.*
 // Unified Automotive Design System Tokens (Light #F5F6F7 Canvas, White Cards #FFFFFF)
 // ---------------------------------------------------------------------------------------
 private val VehicleCardBgLight = Color(0xFFFFFFFF)
-private val VehicleCardBgDark = Color(0xFF222629)
-private val VehicleBorderLight = Color(0xFFE2E5E8)
-private val VehicleBorderDark = Color(0xFF2E3338)
+private val VehicleCardBgDark = Color(0xFF141B29)
+private val VehicleBorderLight = Color(0xFFD5DFEC)
+private val VehicleBorderDark = Color(0xFF28344E)
 
-private val VehicleTelemetryBgLight = Color(0xFFF6F7F9)
-private val VehicleTelemetryBgDark = Color(0xFF1B1E22)
-private val VehicleTelemetryBorderLight = Color(0xFFEBECEF)
-private val VehicleTelemetryBorderDark = Color(0xFF2C3036)
+private val VehicleTelemetryBgLight = Color(0xFFF4F7FB)
+private val VehicleTelemetryBgDark = Color(0xFF1B2436)
+private val VehicleTelemetryBorderLight = Color(0xFFE3EBF5)
+private val VehicleTelemetryBorderDark = Color(0xFF28344E)
 
-private val VehicleTextPrimaryLight = Color(0xFF25282D)
-private val VehicleTextPrimaryDark = Color(0xFFF4F6F7)
-private val VehicleTextSecondaryLight = Color(0xFF707780)
-private val VehicleTextSecondaryDark = Color(0xFFAAB2B8)
-private val VehicleTextMuted = Color(0xFF8A929A)
+private val VehicleTextPrimaryLight = Color(0xFF0F172A)
+private val VehicleTextPrimaryDark = Color(0xFFF4F7FC)
+private val VehicleTextSecondaryLight = Color(0xFF475569)
+private val VehicleTextSecondaryDark = Color(0xFFA3B1C6)
+private val VehicleTextMuted = Color(0xFF7B8BA3)
 
-private val VehicleBrandOrange = Color(0xFFF57C00)
-private val VehicleButtonOrange = Color(0xFFEF6C00)
-private val VehicleSuccessGreen = Color(0xFF238765)
+private val VehicleBrandOrange = Color(0xFFFF7833)
+private val VehicleButtonOrange = Color(0xFFFF7833)
+private val VehicleSuccessGreen = Color(0xFF38BDF8)
 private val VehicleHsrpBlue = Color(0xFF003399)
 
 // ---------------------------------------------------------------------------------------
@@ -201,7 +201,7 @@ fun VehicleNumberPlate(
                 ) {
                     Text(
                         text = "IND",
-                        color = VehicleHsrpBlue,
+                        color = if (isDark) RaahiHudCyan else VehicleHsrpBlue,
                         fontSize = 8.5.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -227,33 +227,33 @@ fun VehicleStatusBadge(
     modifier: Modifier = Modifier,
     label: String = "DEFAULT",
     isDefault: Boolean = true,
-    isDarkContext: Boolean = false,
+    isDarkContext: Boolean = RaahiIsDark,
 ) {
     if (isDarkContext) {
         Surface(
             modifier = modifier,
             shape = RoundedCornerShape(4.dp),
-            color = Color(0x33238765),
-            border = BorderStroke(0.5.dp, Color(0xFF238765))
+            color = Color(0x2938BDF8),
+            border = BorderStroke(0.8.dp, Color(0x8038BDF8))
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 if (isDefault) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = Color(0xFF4ADE80),
-                        modifier = Modifier.size(9.dp)
+                        tint = RaahiHudCyan,
+                        modifier = Modifier.size(10.dp)
                     )
                 }
                 Text(
                     text = label,
-                    fontSize = 8.sp,
+                    fontSize = 8.5.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF4ADE80),
+                    color = RaahiHudCyan,
                     letterSpacing = 0.3.sp
                 )
             }
@@ -262,8 +262,8 @@ fun VehicleStatusBadge(
         Surface(
             modifier = modifier,
             shape = RoundedCornerShape(6.dp),
-            color = Color(0xFFE8F5E9),
-            border = BorderStroke(1.dp, Color(0xFFC8E6C9)),
+            color = Color(0xFFE0F2FE),
+            border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
@@ -274,7 +274,7 @@ fun VehicleStatusBadge(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = Color(0xFF2E7D32),
+                        tint = Color(0xFF0284C7),
                         modifier = Modifier.size(11.dp)
                     )
                 }
@@ -282,7 +282,7 @@ fun VehicleStatusBadge(
                     text = label,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1B5E20),
+                    color = Color(0xFF0369A1),
                     letterSpacing = 0.4.sp
                 )
             }
@@ -438,12 +438,18 @@ fun VehicleShowcaseCard(
     onSetDefault: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = RaahiIsDark
+    val cardBg = if (isDark) VehicleCardBgDark else VehicleCardBgLight
+    val cardBorder = if (isDark) VehicleBorderDark else VehicleBorderLight
+    val textPrimary = if (isDark) VehicleTextPrimaryDark else VehicleTextPrimaryLight
+    val textSecondary = if (isDark) VehicleTextSecondaryDark else VehicleTextSecondaryLight
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = VehicleCardBgLight,
-        border = BorderStroke(1.dp, VehicleBorderLight),
-        shadowElevation = 2.dp
+        color = cardBg,
+        border = BorderStroke(1.dp, cardBorder),
+        shadowElevation = if (isDark) 6.dp else 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -466,28 +472,28 @@ fun VehicleShowcaseCard(
                         text = "${vehicle.brand} ${vehicle.model}",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = VehicleTextPrimaryLight,
+                        color = textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
                     if (isDefault) {
-                        VehicleStatusBadge(isDefault = true)
+                        VehicleStatusBadge(isDefault = true, isDarkContext = isDark)
                     }
                 }
 
                 if (!isDefault) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFF1F3F5),
-                        border = BorderStroke(1.dp, Color(0xFFDFE2E6)),
+                        color = RaahiGlassStrong,
+                        border = BorderStroke(1.dp, RaahiBorder),
                         modifier = Modifier.clickable(onClick = onSetDefault)
                     ) {
                         Text(
                             text = "Set as default",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = VehicleTextPrimaryLight,
+                            color = textPrimary,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                         )
                     }
@@ -507,7 +513,7 @@ fun VehicleShowcaseCard(
             Text(
                 text = subtitle,
                 fontSize = 12.5.sp,
-                color = VehicleTextSecondaryLight,
+                color = textSecondary,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -539,7 +545,7 @@ fun VehicleShowcaseCard(
                 fuelType = vehicle.fuelType,
                 lastServiceDate = vehicle.lastServiceDate,
                 insuranceExpiry = vehicle.insuranceExpiry,
-                isDark = false
+                isDark = isDark
             )
 
             // 4. Action Buttons (Consistent 42dp Height)
@@ -551,8 +557,8 @@ fun VehicleShowcaseCard(
                 // Edit Button
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF4F5F7),
-                    border = BorderStroke(1.dp, Color(0xFFE2E5E8)),
+                    color = RaahiGlassStrong,
+                    border = BorderStroke(1.dp, RaahiBorder),
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
@@ -566,7 +572,7 @@ fun VehicleShowcaseCard(
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = "Edit",
-                            tint = VehicleTextPrimaryLight,
+                            tint = textPrimary,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(6.dp))
@@ -574,7 +580,7 @@ fun VehicleShowcaseCard(
                             text = "Edit",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = VehicleTextPrimaryLight
+                            color = textPrimary
                         )
                     }
                 }
@@ -582,8 +588,8 @@ fun VehicleShowcaseCard(
                 // Remove Button
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFFF5F5),
-                    border = BorderStroke(1.dp, Color(0xFFFFDADA)),
+                    color = if (isDark) Color(0xFF2B1219) else Color(0xFFFFF5F5),
+                    border = BorderStroke(1.dp, RaahiRed.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
@@ -597,7 +603,7 @@ fun VehicleShowcaseCard(
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = "Remove",
-                            tint = Color(0xFFD94343),
+                            tint = RaahiRed,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(6.dp))
@@ -605,15 +611,16 @@ fun VehicleShowcaseCard(
                             text = "Remove",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD94343)
+                            color = RaahiRed
                         )
                     }
                 }
 
                 // Health & History Primary Button
+                val primaryBtnBg = if (isDark) RaahiPrimary else Color(0xFF0F172A)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF16181D),
+                    color = primaryBtnBg,
                     modifier = Modifier
                         .weight(1.5f)
                         .height(42.dp)
@@ -655,17 +662,18 @@ fun VehicleSelectorCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = RaahiIsDark
+    val selectedBg = if (isDark) RaahiPrimary else Color(0xFF0F172A)
+    val unselectedBg = RaahiGlass
+    val borderCol = if (isSelected) selectedBg else RaahiBorder
     Surface(
         modifier = modifier
             .width(160.dp)
             .height(88.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) Color(0xFF16181D) else Color.White,
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) Color(0xFF16181D) else Color(0xFFE2E5E8)
-        ),
+        color = if (isSelected) selectedBg else unselectedBg,
+        border = BorderStroke(1.dp, borderCol),
         shadowElevation = if (isSelected) 3.dp else 1.dp
     ) {
         Column(
@@ -684,14 +692,14 @@ fun VehicleSelectorCard(
                         text = "${vehicle.brand} ${vehicle.model}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isSelected) Color.White else VehicleTextPrimaryLight,
+                        color = if (isSelected) Color.White else RaahiText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = if (vehicle.modelYear > 0) "${vehicle.modelYear} · ${vehicle.fuelType.uppercase()}" else vehicle.fuelType.uppercase(),
                         fontSize = 10.sp,
-                        color = if (isSelected) Color(0xFF9EA3AE) else VehicleTextSecondaryLight,
+                        color = if (isSelected) Color(0xFFE2E8F0) else RaahiTextDim,
                         maxLines = 1,
                     )
                 }
@@ -699,7 +707,7 @@ fun VehicleSelectorCard(
                     VehicleStatusBadge(
                         label = "DEFAULT",
                         isDefault = true,
-                        isDarkContext = isSelected
+                        isDarkContext = isSelected || isDark
                     )
                 }
             }
@@ -709,7 +717,7 @@ fun VehicleSelectorCard(
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                color = if (isSelected) Color(0xFFDFE2E6) else Color(0xFF475569),
+                color = if (isSelected) Color.White else RaahiTextDim,
                 letterSpacing = 0.5.sp
             )
         }

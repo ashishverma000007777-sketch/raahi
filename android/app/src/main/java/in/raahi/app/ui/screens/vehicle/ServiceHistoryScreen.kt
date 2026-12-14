@@ -40,7 +40,7 @@ fun ServiceHistoryScreen(onBack: () -> Unit, viewModel: ServiceHistoryViewModel 
     var showAddDialog by remember { mutableStateOf(false) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -224,7 +224,7 @@ private fun DialogField(label: String, value: String, keyboardType: KeyboardType
             shape = RaahiShapeSmall,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = RaahiTextPrimary, unfocusedTextColor = RaahiTextPrimary,
-                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                focusedContainerColor = RaahiGlass, unfocusedContainerColor = RaahiGlass,
                 focusedBorderColor = RaahiOrange, unfocusedBorderColor = RaahiBorderSoft,
                 cursorColor = RaahiOrangeAccent,
             ),

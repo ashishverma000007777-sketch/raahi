@@ -72,7 +72,7 @@ fun AddFuelScreen(onBack: () -> Unit, viewModel: AddFuelViewModel = hiltViewMode
     LaunchedEffect(state) { if (state is AddFuelState.Saved) onBack() }
 
     Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = RaahiText) }
                 Text("Add fuel fill-up", color = RaahiText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -112,8 +112,8 @@ private fun FuelField(label: String, value: String, keyboard: KeyboardType = Key
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = RaahiText, unfocusedTextColor = RaahiText,
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White,
-            unfocusedContainerColor = androidx.compose.ui.graphics.Color.White,
+            focusedContainerColor = RaahiGlass,
+            unfocusedContainerColor = RaahiGlass,
             focusedLabelColor = RaahiOrange, unfocusedLabelColor = RaahiTextDim,
             focusedBorderColor = RaahiOrange, unfocusedBorderColor = RaahiBorderSoft, cursorColor = RaahiOrange,
         ),

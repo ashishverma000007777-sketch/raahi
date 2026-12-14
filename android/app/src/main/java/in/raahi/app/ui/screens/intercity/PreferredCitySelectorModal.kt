@@ -80,10 +80,10 @@ fun PreferredCitySelectorModal(
     val surfaceColor = RaahiBg2
     val inputBgColor = if (isDark) Color(0xFF0F172A) else Color(0xFFF8FAFC)
     val locationBadgeBg = if (isDark) Color(0xFF0C4A6E).copy(alpha = 0.4f) else Color(0xFFE0F2FE)
-    val locationBadgeTint = Color(0xFF0284C7)
-    val selectedRowBg = if (isDark) Color(0xFF132A22) else Color(0xFFF0FDF4)
-    val selectedRowBorder = if (isDark) Color(0xFF15803D) else Color(0xFF86EFAC)
-    val checkmarkGreen = Color(0xFF16A34A)
+    val locationBadgeTint = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val selectedRowBg = if (isDark) Color(0xFF162544) else Color(0xFFE8F0FE)
+    val selectedRowBorder = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val checkmarkGreen = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
 
     val matchesAllCitiesOption = remember(searchQuery) {
         val q = searchQuery.trim().lowercase()

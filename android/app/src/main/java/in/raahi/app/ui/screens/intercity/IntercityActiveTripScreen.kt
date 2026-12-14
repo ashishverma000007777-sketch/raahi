@@ -260,7 +260,7 @@ fun IntercityActiveTripScreen(
                                             .size(10.dp)
                                             .background(
                                                 when (trip.status) {
-                                                    "IN_PROGRESS" -> Color(0xFF22B573)
+                                                    "IN_PROGRESS" -> RaahiHudCyan
                                                     "COMPLETED" -> Color(0xFF4D9EFF)
                                                     "DISPUTED" -> RaahiSosRed
                                                     else -> RaahiPrimaryTeal
@@ -299,7 +299,7 @@ fun IntercityActiveTripScreen(
                                 // Notification Banners
                                 if (actionError != null) {
                                     Surface(
-                                        color = Color(0xFFFFECEC),
+                                        color = if (RaahiIsDark) Color(0xFF2C1219) else Color(0xFFFFECEC),
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -330,7 +330,7 @@ fun IntercityActiveTripScreen(
                                 // Dispute Alert Banner
                                 if (trip.status == "DISPUTED") {
                                     Surface(
-                                        color = Color(0xFFFFECEC),
+                                        color = if (RaahiIsDark) Color(0xFF2C1219) else Color(0xFFFFECEC),
                                         shape = RoundedCornerShape(12.dp),
                                         border = BorderStroke(1.5.dp, RaahiSosRed),
                                         modifier = Modifier.fillMaxWidth()
@@ -538,8 +538,8 @@ fun IntercityActiveTripScreen(
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(14.dp),
-                                            color = Color(0xFFE8F8F0),
-                                            border = BorderStroke(1.5.dp, Color(0xFF22B573)),
+                                            color = if (RaahiIsDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
+                                            border = BorderStroke(1.5.dp, RaahiHudCyan),
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(14.dp),
@@ -547,10 +547,10 @@ fun IntercityActiveTripScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Column {
-                                                    Text("Completion OTP:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF22B573))
+                                                    Text("Completion OTP:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = RaahiHudCyan)
                                                     Text("Share with driver to complete drop", fontSize = 11.sp, color = RaahiTextDim)
                                                 }
-                                                Text(trip.completionOtp, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = Color(0xFF22B573))
+                                                Text(trip.completionOtp, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = RaahiHudCyan)
                                             }
                                         }
                                     }
@@ -560,7 +560,7 @@ fun IntercityActiveTripScreen(
                                             onClick = { viewModel.settlePayment(trip.id) },
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(12.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22B573)),
+                                            colors = ButtonDefaults.buttonColors(containerColor = RaahiPrimary),
                                             enabled = !actionLoading,
                                         ) {
                                             Text("Mark Payment Settled", fontWeight = FontWeight.Bold)
@@ -657,7 +657,7 @@ fun IntercityActiveTripScreen(
                                         "SETTLEMENT_SUBMITTED" -> {
                                             Surface(
                                                 shape = RoundedCornerShape(12.dp),
-                                                color = Color(0xFFEAF3FF),
+                                                color = if (RaahiIsDark) Color(0xFF162544) else Color(0xFFEAF3FF),
                                                 border = BorderStroke(1.dp, RaahiBlue),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -915,7 +915,7 @@ fun IntercityActiveTripScreen(
                         showResolveDialog = false
                         viewModel.resolveDispute(tripId, resolveNotesInput.trim(), "RESOLVED")
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22B573)),
+                    colors = ButtonDefaults.buttonColors(containerColor = RaahiPrimary),
                     enabled = resolveNotesInput.isNotBlank() && !actionLoading
                 ) {
                     Text("Confirm Resolution")

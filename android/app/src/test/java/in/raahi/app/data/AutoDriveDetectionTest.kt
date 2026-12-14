@@ -262,4 +262,98 @@ class AutoDriveDetectionTest {
         assertEquals(AutoDriveState.ACTIVE_DRIVE, stateMachine.state)
         assertEquals(session2, stateMachine.currentSessionId)
     }
+
+    @Test
+    fun testStaleConfirmationNotRestoredOnAppRestart() {
+        var expiredCount = 0
+        val sm = AutoDriveStateMachine(
+            clock = { currentTime },
+            confirmationTimeoutMs = 120_000L,
+            onPromptExpired = { expiredCount++ },
+        )
+
+        // Legacy or expired detection (>2 min old) must NOT resurrect the popup on app open
+        sm.restore(
+            persistedState = AutoDriveState.AWAITING_USER_CONFIRMATION,
+            sessionId = null,
+            detectionId = "old-det-1",
+            tripStart = 0L,
+            stationaryTime = 0L,
+            declineTime = 0L,
+            stopTime = 0L,
+            standstillReq = false,
+            hasPermission = true,
+            detectionTime = currentTime - 180_000L,
+        )
+        assertEquals(AutoDriveState.MONITORING, sm.state)
+        assertNull(sm.currentDetectionId)
+
+        // Missing detectionTime (legacy SharedPreferences) must also reset cleanly
+        sm.restore(
+            persistedState = AutoDriveState.AWAITING_USER_CONFIRMATION,
+            sessionId = null,
+            detectionId = "old-det-2",
+            tripStart = 0L,
+            stationaryTime = 0L,
+            declineTime = 0L,
+            stopTime = 0L,
+            standstillReq = false,
+            hasPermission = true,
+            detectionTime = 0L,
+        )
+        assertEquals(AutoDriveState.MONITORING, sm.state)
+        assertNull(sm.currentDetectionId)
+        assertEquals(0, expiredCount)
+    }
+
+    @Test
+    fun testIsolatedGpsSpikesWithGapDoNotTriggerDrivingPrompt() {
+        var prompts = 0
+        val sm = AutoDriveStateMachine(
+            clock = { currentTime },
+            speedThresholdMps = 2.78f,
+            detectDurationMs = 60_000L,
+            minMovingSamples = 6,
+            maxSampleGapMs = 15_000L,
+            onPromptUser = { prompts++ },
+        )
+
+        // Single noisy fix at t=0, then 65s gap, then single noisy fix -> must NOT trigger
+        sm.onSpeedUpdate(4.0f)
+        currentTime += 65_000L
+        sm.onSpeedUpdate(4.0f)
+        assertEquals(0, prompts)
+        assertEquals(AutoDriveState.MONITORING, sm.state)
+
+        // Continuous real driving (>= 6 fixes over 60s with <= 15s gaps) -> MUST trigger
+        repeat(6) {
+            currentTime += 11_000L
+            sm.onSpeedUpdate(8.0f)
+        }
+        assertEquals(1, prompts)
+        assertEquals(AutoDriveState.AWAITING_USER_CONFIRMATION, sm.state)
+    }
+
+    @Test
+    fun testUnansweredPromptExpiresAfterTimeout() {
+        var expired = 0
+        val sm = AutoDriveStateMachine(
+            clock = { currentTime },
+            speedThresholdMps = 2.78f,
+            detectDurationMs = 10_000L,
+            minMovingSamples = 2,
+            confirmationTimeoutMs = 120_000L,
+            onPromptExpired = { expired++ },
+        )
+        sm.onSpeedUpdate(5.0f)
+        currentTime += 11_000L
+        sm.onSpeedUpdate(5.0f)
+        assertEquals(AutoDriveState.AWAITING_USER_CONFIRMATION, sm.state)
+
+        currentTime += 121_000L
+        assertTrue(sm.checkConfirmationTimeout())
+        assertEquals(1, expired)
+        assertEquals(AutoDriveState.MONITORING, sm.state)
+        assertNull(sm.currentDetectionId)
+    }
 }

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -47,7 +48,9 @@ import `in`.raahi.app.ui.screens.jobs.MyJobsScreen
 import `in`.raahi.app.ui.screens.jobs.RequestHelpScreen
 import `in`.raahi.app.ui.screens.mechanics.MechanicDetailScreen
 import `in`.raahi.app.ui.screens.mechanics.MechanicsMapScreen
+import `in`.raahi.app.ui.screens.onboarding.FeatureOnboardingScreen
 import `in`.raahi.app.ui.screens.onboarding.PermissionOnboardingScreen
+import `in`.raahi.app.ui.screens.onboarding.isFeatureOnboardingDone
 import `in`.raahi.app.ui.screens.profile.ProfileScreen
 import `in`.raahi.app.ui.screens.profile.ProfileSetupScreen
 import `in`.raahi.app.ui.screens.savings.PaisaBachaoScreen
@@ -80,6 +83,7 @@ import `in`.raahi.app.data.TokenManager
 import javax.inject.Inject
 
 internal object Routes {
+    const val FEATURE_ONBOARDING = "feature_onboarding"
     const val PHONE_LOGIN = "phone_login"
     const val OTP = "otp"
     const val PROFILE_SETUP = "profile_setup"
@@ -130,6 +134,8 @@ internal object Routes {
 
     private fun safeId(id: String): String = android.net.Uri.encode(id.ifBlank { "unknown" })
 
+    fun requestHelp(problem: String? = null) =
+        if (problem.isNullOrBlank()) REQUEST_HELP else "$REQUEST_HELP?problem=${android.net.Uri.encode(problem)}"
     fun jobStatus(jobId: String) = "job_status/${safeId(jobId)}"
     fun mechanicDetail(userId: String) = "mechanic_detail/${safeId(userId)}"
     fun tripOverview(tripId: String) = "trip_overview/${safeId(tripId)}"
@@ -142,9 +148,8 @@ internal object Routes {
 
     fun forTab(tab: RaahiTab): String = when (tab) {
         RaahiTab.HOME -> HOME
-        RaahiTab.SERVICES -> ASSISTANCE
-        RaahiTab.AI_MECHANIC -> AI_MECHANIC
-        RaahiTab.GARAGE -> MY_GARAGE
+        RaahiTab.TRIPS -> TRIPS
+        RaahiTab.WALLET -> WALLET
         RaahiTab.PROFILE -> PROFILE
     }
 }
@@ -197,6 +202,8 @@ class MainActivity : ComponentActivity() {
                     RaahiRoot(
                         pendingRoute = pendingNavigationRoute,
                         onPendingRouteConsumed = { pendingNavigationRoute = null },
+                        pendingDrivingDetectionId = pendingDrivingDetectionId,
+                        onDrivingDetectionHandled = { pendingDrivingDetectionId = null },
                     )
                 }
             }
@@ -214,14 +221,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingNavigationRoute by mutableStateOf<String?>(null)
+    private var pendingDrivingDetectionId by mutableStateOf<String?>(null)
 
     private fun handleIncomingIntent(intent: android.content.Intent?) {
         if (intent == null) return
+        val showDriving = intent.getBooleanExtra("show_driving_confirmation", false)
+        val detectionId = intent.getStringExtra("detection_id")
+        if (showDriving) {
+            pendingDrivingDetectionId = detectionId ?: "active"
+            intent.removeExtra("show_driving_confirmation")
+        }
         val jobId = intent.getStringExtra("jobId")
         val type = intent.getStringExtra("type")
         val tripId = intent.getStringExtra("tripId")
         val route = intent.getStringExtra("route")
-        android.util.Log.d("RAAHI_INCOMING_ALERT", "MainActivity.handleIncomingIntent: jobId=$jobId, type=$type, tripId=$tripId, route=$route")
+        android.util.Log.d("RAAHI_INCOMING_ALERT", "MainActivity.handleIncomingIntent: jobId=$jobId, type=$type, tripId=$tripId, route=$route, showDriving=$showDriving")
         if (!jobId.isNullOrBlank() && (type == "incoming_request" || type == "job_new_request")) {
             incomingJobAlertManager.fetchAndTrigger(jobId)
         } else if (!tripId.isNullOrBlank()) {
@@ -243,13 +257,22 @@ class MainActivity : ComponentActivity() {
 private fun RaahiRoot(
     pendingRoute: String? = null,
     onPendingRouteConsumed: () -> Unit = {},
+    pendingDrivingDetectionId: String? = null,
+    onDrivingDetectionHandled: () -> Unit = {},
 ) {
-    var splashDone by rememberSaveable { mutableStateOf(false) }
+    var splashDone by rememberSaveable { mutableStateOf(pendingDrivingDetectionId != null) }
+    LaunchedEffect(pendingDrivingDetectionId) {
+        if (pendingDrivingDetectionId != null) {
+            splashDone = true
+        }
+    }
     Crossfade(targetState = splashDone, animationSpec = tween(200), label = "splash") { done ->
         if (done) {
             RaahiNavHost(
                 pendingRoute = pendingRoute,
                 onPendingRouteConsumed = onPendingRouteConsumed,
+                pendingDrivingDetectionId = pendingDrivingDetectionId,
+                onDrivingDetectionHandled = onDrivingDetectionHandled,
             )
         } else {
             RaahiSplashScreen(onFinished = { splashDone = true })
@@ -273,6 +296,8 @@ fun RaahiNavHost(
     gate: AuthGateViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
     pendingRoute: String? = null,
     onPendingRouteConsumed: () -> Unit = {},
+    pendingDrivingDetectionId: String? = null,
+    onDrivingDetectionHandled: () -> Unit = {},
 ) {
     val navigateToTab: (RaahiTab) -> Unit = { tab ->
         navController.navigate(Routes.forTab(tab)) {
@@ -331,9 +356,97 @@ fun RaahiNavHost(
         )
     }
 
-    val startDestination = if (authenticated) Routes.HOME else Routes.PHONE_LOGIN
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var activeDrivingDetectionId by remember(pendingDrivingDetectionId) {
+        mutableStateOf(pendingDrivingDetectionId)
+    }
+
+    LaunchedEffect(Unit) {
+        if (activeDrivingDetectionId == null) {
+            activeDrivingDetectionId = `in`.raahi.app.data.DrivingTrackingService.getPendingDetectionId(context)
+        }
+    }
+
+    DisposableEffect(context, lifecycleOwner) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
+                when (intent?.action) {
+                    `in`.raahi.app.data.DrivingTrackingService.EVENT_DRIVING_DETECTED -> {
+                        activeDrivingDetectionId = intent.getStringExtra("detection_id") ?: "active"
+                    }
+                    `in`.raahi.app.data.DrivingTrackingService.EVENT_STATUS_CHANGED -> {
+                        if (`in`.raahi.app.data.DrivingTrackingService.getPendingDetectionId(context) == null) {
+                            activeDrivingDetectionId = null
+                            onDrivingDetectionHandled()
+                        }
+                    }
+                }
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(`in`.raahi.app.data.DrivingTrackingService.EVENT_DRIVING_DETECTED)
+            addAction(`in`.raahi.app.data.DrivingTrackingService.EVENT_STATUS_CHANGED)
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && activeDrivingDetectionId == null) {
+                activeDrivingDetectionId = `in`.raahi.app.data.DrivingTrackingService.getPendingDetectionId(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    if (authenticated && activeDrivingDetectionId != null && incomingJob == null) {
+        val currentDetectionId = activeDrivingDetectionId
+        `in`.raahi.app.ui.components.DrivingDetectionFullScreenAlert(
+            onConfirmDriving = {
+                `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                    context = context,
+                    action = `in`.raahi.app.data.DrivingTrackingService.ACTION_CONFIRM,
+                    detectionId = currentDetectionId?.takeIf { it != "active" }
+                )
+                activeDrivingDetectionId = null
+                onDrivingDetectionHandled()
+            },
+            onDeclineDriving = {
+                `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                    context = context,
+                    action = `in`.raahi.app.data.DrivingTrackingService.ACTION_DECLINE,
+                    detectionId = currentDetectionId?.takeIf { it != "active" }
+                )
+                activeDrivingDetectionId = null
+                onDrivingDetectionHandled()
+            }
+        )
+    }
+
+    val startDestination = when {
+        authenticated -> Routes.HOME
+        !isFeatureOnboardingDone(context) -> Routes.FEATURE_ONBOARDING
+        else -> Routes.PHONE_LOGIN
+    }
 
     NavHost(navController = navController, startDestination = startDestination) {
+
+        composable(Routes.FEATURE_ONBOARDING) {
+            FeatureOnboardingScreen(
+                onFinished = {
+                    navController.navigate(Routes.PHONE_LOGIN) {
+                        popUpTo(Routes.FEATURE_ONBOARDING) { inclusive = true }
+                    }
+                }
+            )
+        }
 
         composable(Routes.PHONE_LOGIN) {
             PhoneLoginScreen(
@@ -377,7 +490,7 @@ fun RaahiNavHost(
         composable(Routes.PERMISSION_ONBOARDING) {
             PermissionOnboardingScreen(
                 onDone = {
-                    navController.navigate(Routes.VEHICLE_SETUP) { popUpTo(0) { inclusive = true } }
+                    navController.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
                 }
             )
         }
@@ -438,7 +551,9 @@ fun RaahiNavHost(
 
         composable(Routes.HOME) {
             HomeScreen(
-                onRequestHelp = { navController.navigate(Routes.REQUEST_HELP) },
+                onRequestHelp = { navController.navigate(Routes.requestHelp()) },
+                onRequestHelpCategory = { cat -> navController.navigate(Routes.requestHelp(cat)) },
+                onOpenAssistance = { navController.navigate(Routes.ASSISTANCE) },
                 onNearbyMechanics = { navController.navigate(Routes.MECHANICS_MAP) },
                 onMyJobs = { navController.navigate(Routes.MY_JOBS) },
                 onSos = { navController.navigate(Routes.SOS) },
@@ -581,9 +696,11 @@ fun RaahiNavHost(
         composable(Routes.ASSISTANCE) {
             AssistanceHubScreen(
                 onBack = { navController.popBackStack() },
-                onRequestHelp = { navController.navigate(Routes.REQUEST_HELP) },
+                onRequestHelp = { navController.navigate(Routes.requestHelp()) },
+                onRequestHelpCategory = { cat -> navController.navigate(Routes.requestHelp(cat)) },
                 onNearbyMechanics = { navController.navigate(Routes.MECHANICS_MAP) },
                 onMyJobs = { navController.navigate(Routes.MY_JOBS) },
+                onOpenJob = { jobId -> navController.navigate(Routes.jobStatus(jobId)) },
                 onSos = { navController.navigate(Routes.SOS) },
                 onAiMechanic = { navController.navigate(Routes.AI_MECHANIC) },
                 onCarHealth = { navController.navigate(Routes.CAR_REPORT_CARD) },
@@ -647,14 +764,21 @@ fun RaahiNavHost(
         composable(Routes.FUEL_RATES) { FuelRatesScreen(onBack = { navController.popBackStack() }) }
         composable(Routes.SHOP) { ShopScreen(onBack = { navController.popBackStack() }, onNavigateTab = navigateToTab) }
         composable(Routes.SUBSCRIPTION) { SubscriptionScreen(onBack = { navController.popBackStack() }) }
-        composable(Routes.WALLET) { WalletScreen(onBack = { navController.popBackStack() }) }
+        composable(Routes.WALLET) { WalletScreen(onBack = { navController.popBackStack() }, onNavigateTab = navigateToTab) }
 
-        composable(Routes.REQUEST_HELP) {
+        composable(
+            route = "${Routes.REQUEST_HELP}?problem={problem}",
+            arguments = listOf(navArgument("problem") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            }),
+        ) { backStackEntry ->
+            val initialProblem = backStackEntry.arguments?.getString("problem")
             RequestHelpScreen(
+                initialProblem = initialProblem,
                 onBack = { navController.popBackStack() },
                 onCreated = { jobId ->
-                    // Replace Request Help with the status screen so back from there goes to
-                    // Home, not back into the form for a request that's already been created.
                     navController.navigate(Routes.jobStatus(jobId)) {
                         popUpTo(Routes.REQUEST_HELP) { inclusive = true }
                     }

@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import `in`.raahi.app.network.IntercityTripDto
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DirectionsCar
@@ -45,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -56,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.foundation.MutatePriority
@@ -80,13 +84,19 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isDark = LocalRaahiColors.current.isDark
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val borderBrush = if (isDark && borderColor == RaahiBorderSoft) {
+        RaahiGlassBorderBrush
+    } else {
+        SolidColor(borderColor)
+    }
     Surface(
         modifier = modifier.then(clickMod),
         shape = shape,
         color = background,
-        border = BorderStroke(1.dp, borderColor),
-        shadowElevation = 3.dp,
+        border = BorderStroke(1.dp, borderBrush),
+        shadowElevation = if (isDark) 8.dp else 3.dp,
     ) {
         Column { content() }
     }
@@ -100,15 +110,15 @@ fun RowCard(
     content: @Composable RowScope.() -> Unit,
 ) {
     val isDark = LocalRaahiColors.current.isDark
-    val bg = if (urgent) (if (isDark) Color(0xFF381A1A) else Color(0xFFFEF2F2)) else (if (isDark) Color(0xFF1E2226) else Color(0xFFFFFFFF))
-    val border = if (urgent) RaahiRed.copy(alpha = 0.35f) else (if (isDark) Color(0xFF2E353D) else Color(0xFFE2E8F0))
+    val bg = if (urgent) (if (isDark) Color(0xFF281018) else Color(0xFFFEF2F2)) else RaahiGlass
+    val border = if (urgent) RaahiRed.copy(alpha = 0.45f) else RaahiBorder
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Surface(
         modifier = modifier.fillMaxWidth().then(clickMod),
         shape = RaahiShapeMedium,
         color = bg,
         border = BorderStroke(1.dp, border),
-        shadowElevation = 3.dp,
+        shadowElevation = if (isDark) 6.dp else 2.dp,
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -124,12 +134,15 @@ fun OfflineStatusBanner(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
 ) {
+    val isDark = LocalRaahiColors.current.isDark
+    val bg = if (isDark) Color(0xFF1E170A) else Color(0xFFFFFBEB)
+    val textColor = if (isDark) Color(0xFFFDE68A) else Color(0xFF92400E)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .shadow(elevation = 1.dp, shape = RaahiShapeMedium, spotColor = Color(0x10000000))
-            .background(Color(0xFFFFFBEB), RaahiShapeMedium)
-            .border(1.dp, RaahiAmber.copy(alpha = 0.35f), RaahiShapeMedium)
+            .background(bg, RaahiShapeMedium)
+            .border(1.dp, RaahiAmber.copy(alpha = 0.45f), RaahiShapeMedium)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
@@ -145,7 +158,7 @@ fun OfflineStatusBanner(
             Spacer(Modifier.width(10.dp))
             Text(
                 text = message,
-                color = Color(0xFF92400E),
+                color = textColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 lineHeight = 16.sp,
@@ -156,7 +169,7 @@ fun OfflineStatusBanner(
                 Row(
                     modifier = Modifier
                         .background(RaahiAmber.copy(alpha = 0.18f), RaahiShapePill)
-                        .border(1.dp, RaahiAmber.copy(alpha = 0.35f), RaahiShapePill)
+                        .border(1.dp, RaahiAmber.copy(alpha = 0.45f), RaahiShapePill)
                         .clickable(onClick = onRetry)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -164,13 +177,13 @@ fun OfflineStatusBanner(
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
                         contentDescription = "Retry",
-                        tint = Color(0xFFB45309),
+                        tint = textColor,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = "Retry",
-                        color = Color(0xFFB45309),
+                        color = textColor,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -209,14 +222,15 @@ fun SectionLabel(text: String, trailing: String? = null, onTrailingClick: (() ->
 
 @Composable
 fun RaahiChip(label: String, active: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
-    val bg = if (active) RaahiPrimaryTeal else RaahiGlass
-    val border = if (active) RaahiPrimaryTeal else RaahiBorder
-    val textColor = if (active) Color.White else RaahiTextDim
+    val activeBg = if (RaahiIsDark) RaahiPrimary else Color(0xFF0F172A)
+    val bg = if (active) activeBg else RaahiGlass
+    val border = if (active) activeBg else RaahiBorder
+    val textColor = if (active) raahiOnColor(activeBg) else RaahiTextDim
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .then(
-                if (active) Modifier.shadow(elevation = 4.dp, shape = RaahiShapePill, spotColor = RaahiPrimaryTeal)
+                if (active) Modifier.shadow(elevation = 4.dp, shape = RaahiShapePill, spotColor = activeBg.copy(alpha = 0.4f))
                 else Modifier
             )
             .background(bg, RaahiShapePill)
@@ -237,8 +251,11 @@ fun RaahiChip(label: String, active: Boolean, icon: ImageVector? = null, onClick
 /** Circular Car Health score indicator matching the reference donut chart design */
 @Composable
 fun ScoreRing(score: Int, ringSize: Dp = 56.dp, big: Boolean = false) {
+    val isDark = LocalRaahiColors.current.isDark
+    val healthyColor = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val trackColor = if (isDark) Color(0xFF232C40) else Color(0xFFE2E8F0)
     val color = when {
-        score >= 70 -> RaahiGreen
+        score >= 70 -> healthyColor
         score >= 40 -> RaahiAmber
         else -> RaahiRed
     }
@@ -246,7 +263,7 @@ fun ScoreRing(score: Int, ringSize: Dp = 56.dp, big: Boolean = false) {
     Box(modifier = Modifier.size(ringSize), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = Stroke(width = size.minDimension * 0.13f, cap = StrokeCap.Round)
-            drawArc(color = Color(0xFFF1F5F9), startAngle = -90f, sweepAngle = 360f, useCenter = false, style = stroke)
+            drawArc(color = trackColor, startAngle = -90f, sweepAngle = 360f, useCenter = false, style = stroke)
             drawArc(color = color, startAngle = -90f, sweepAngle = sweep, useCenter = false, style = stroke)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -267,7 +284,11 @@ fun ScoreRing(score: Int, ringSize: Dp = 56.dp, big: Boolean = false) {
 // ---------------------------------------------------------------------------- Ticker -----
 
 @Composable
-fun Ticker(items: List<String>, modifier: Modifier = Modifier) {
+fun Ticker(
+    items: List<String>,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
     if (items.isEmpty()) return
 
     val scrollState = rememberScrollState()
@@ -287,17 +308,21 @@ fun Ticker(items: List<String>, modifier: Modifier = Modifier) {
     }
 
     // Continuous buttery-smooth frame-by-frame loop with zero jumps and zero pauses
-    LaunchedEffect(singleCycleWidthPx, isUserInteracting) {
+    LaunchedEffect(items, singleCycleWidthPx, isUserInteracting) {
         if (singleCycleWidthPx <= 0 || isUserInteracting) return@LaunchedEffect
 
         var lastNanoTime = 0L
         var subPixelAccumulator = 0f
 
-        while (isActive && !isUserInteracting) {
+        while (coroutineContext.isActive && !isUserInteracting) {
+            if (scrollState.isScrollInProgress) {
+                delay(150)
+                continue
+            }
             try {
                 scrollState.scroll(MutatePriority.Default) {
                     lastNanoTime = 0L
-                    while (isActive && !isUserInteracting) {
+                    while (coroutineContext.isActive && !isUserInteracting) {
                         withFrameNanos { frameTimeNanos ->
                             if (lastNanoTime != 0L) {
                                 val dt = (frameTimeNanos - lastNanoTime) / 1_000_000_000f
@@ -320,29 +345,35 @@ fun Ticker(items: List<String>, modifier: Modifier = Modifier) {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                if (!coroutineContext.isActive) throw e
+                // Interrupted by UserInput; yield briefly instead of spinning on Main
+                delay(200)
             } catch (_: Exception) {
-                // Suspended by higher priority UserInput or recomposition
+                delay(200)
             }
         }
     }
 
     val isDark = LocalRaahiColors.current.isDark
-    val tickerBg = if (isDark) Color(0xFF1C1F23) else Color(0xFFFFFDF9)
-    val tickerBorder = if (isDark) Color(0xFF382A1C) else Color(0xFFFFE0B2)
-    val textColor = if (isDark) Color(0xFFF4F6F7) else Color(0xFF1E293B)
-    val dividerColor = if (isDark) Color(0xFF3A2D20) else Color(0xFFFFD180).copy(alpha = 0.6f)
-    val dotColor = Color(0xFFEA580C)
+    val tickerBg = RaahiGlass
+    val tickerBorder = RaahiBorder
+    val textColor = RaahiText
+    val dividerColor = RaahiBorderSoft
+    val dotColor = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
             .shadow(
-                elevation = 3.dp,
+                elevation = if (isDark) 3.dp else 1.5.dp,
                 shape = RoundedCornerShape(16.dp),
-                spotColor = Color(0x18F57C00),
+                spotColor = if (isDark) Color(0x1E38BDF8) else Color(0x140284C7),
                 ambientColor = Color(0x08000000)
-            ),
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(16.dp),
         color = tickerBg,
         border = BorderStroke(1.dp, tickerBorder),
@@ -353,11 +384,12 @@ fun Ticker(items: List<String>, modifier: Modifier = Modifier) {
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Compact LIVE indicator badge with refined pill and green dot
+            // Compact LIVE indicator badge with Sky Cyan telemetry accent
+            val liveAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = if (isDark) Color(0xFF122C1E) else Color(0xFFDCFCE7),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1B4E32) else Color(0xFF86EFAC)),
+                color = if (isDark) Color(0xFF0E2236) else Color(0xFFE0F2FE),
+                border = BorderStroke(1.dp, if (isDark) Color(0xFF1D4366) else Color(0xFFBAE6FD)),
                 modifier = Modifier.padding(end = 10.dp)
             ) {
                 Row(
@@ -369,11 +401,11 @@ fun Ticker(items: List<String>, modifier: Modifier = Modifier) {
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF15803D))
+                            .background(liveAccent)
                     )
                     Text(
                         text = "LIVE",
-                        color = Color(0xFF15803D),
+                        color = liveAccent,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
@@ -480,23 +512,35 @@ fun Ticker(items: List<String>, modifier: Modifier = Modifier) {
 
 enum class RaahiTab(val label: String) {
     HOME("Home"),
-    SERVICES("Services"),
-    AI_MECHANIC("AI"),
-    GARAGE("Garage"),
-    PROFILE("Profile");
+    TRIPS("My Trips"),
+    WALLET("Wallet"),
+    PROFILE("Account");
 
     companion object {
-        val ASSISTANCE: RaahiTab get() = SERVICES
-        val MECHANICS: RaahiTab get() = SERVICES
-        val SHOP: RaahiTab get() = GARAGE
-        val TRIPS: RaahiTab get() = HOME
+        val ACCOUNT: RaahiTab get() = PROFILE
+        val SERVICES: RaahiTab get() = HOME
+        val ASSISTANCE: RaahiTab get() = HOME
+        val MECHANICS: RaahiTab get() = HOME
+        val AI_MECHANIC: RaahiTab get() = HOME
+        val GARAGE: RaahiTab get() = PROFILE
+        val SHOP: RaahiTab get() = WALLET
     }
 }
 
 /**
- * Restored floating white pill bottom navigation bar matching the original Raahi design:
- * Rounded pill container (28dp corners), 8dp elevation, 16dp horizontal spacing,
- * bouncy tab scaling, and elevated center AI button with RaahiBrandGradient.
+ * Safe bottom spacer for screens where [RaahiBottomNavBar] floats above scrollable content.
+ */
+@Composable
+fun RaahiBottomDockSpacer() {
+    Spacer(
+        modifier = Modifier
+            .navigationBarsPadding()
+            .height(94.dp)
+    )
+}
+
+/**
+ * Floating Obsidian-Glass Dock with Hyper Cobalt active pill (zero green).
  */
 @Composable
 fun RaahiBottomNavBar(
@@ -505,37 +549,42 @@ fun RaahiBottomNavBar(
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalRaahiColors.current.isDark
-    val navBg = if (isDark) Color(0xFF222629) else Color.White
-    val navBorder = if (isDark) Color(0xFF2E3338) else Color(0xFFE3E7E9)
+    val navBg = if (isDark) Color(0xF50B0F19) else Color(0xF8FFFFFF)
+    val borderBrush = if (isDark) {
+        Brush.horizontalGradient(
+            listOf(Color(0x4038BDF8), Color(0x20FFFFFF), Color(0x4D4F8BFF))
+        )
+    } else {
+        SolidColor(Color(0xFFD5DFEC))
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .height(64.dp)
+            .height(62.dp)
             .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(28.dp),
-                spotColor = Color(0x18000000),
-                ambientColor = Color(0x0A000000)
+                elevation = if (isDark) 18.dp else 8.dp,
+                shape = RoundedCornerShape(31.dp),
+                spotColor = if (isDark) Color(0x384F8BFF) else Color(0x18000000),
             )
-            .background(navBg, RoundedCornerShape(28.dp))
-            .border(1.dp, navBorder, RoundedCornerShape(28.dp)),
+            .clip(RoundedCornerShape(31.dp))
+            .background(navBg)
+            .border(1.dp, borderBrush, RoundedCornerShape(31.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavItem(RaahiTab.HOME, Icons.Outlined.Home, "Home", current, onSelect)
-            NavItem(RaahiTab.SERVICES, Icons.Outlined.Build, "Services", current, onSelect)
-            CenterNavItem(current, onSelect)
-            NavItem(RaahiTab.GARAGE, Icons.Outlined.DirectionsCar, "Garage", current, onSelect)
-            NavItem(RaahiTab.PROFILE, Icons.Outlined.Person, "Profile", current, onSelect)
+            NavItem(RaahiTab.HOME, Icons.Outlined.Home, "Home", current, onSelect, Modifier.weight(1f))
+            NavItem(RaahiTab.TRIPS, Icons.Outlined.AltRoute, "Trips", current, onSelect, Modifier.weight(1f))
+            NavItem(RaahiTab.WALLET, Icons.Outlined.AccountBalanceWallet, "Wallet", current, onSelect, Modifier.weight(1f))
+            NavItem(RaahiTab.PROFILE, Icons.Outlined.Person, "Account", current, onSelect, Modifier.weight(1f))
         }
     }
 }
@@ -550,65 +599,85 @@ private fun NavItem(
     modifier: Modifier = Modifier,
 ) {
     val active = tab == current
-    val activeColor = Color(0xFFF57C00)
-    val inactiveColor = Color(0xFF737D84)
-    val tint = if (active) activeColor else inactiveColor
-    val scale by animateFloatAsState(
-        targetValue = if (active) 1.15f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "navIconScale",
-    )
+    val isDark = LocalRaahiColors.current.isDark
+    val activeContent = Color.White
+    val inactiveColor = if (isDark) Color(0xFF8C9AB3) else Color(0xFF56637A)
     val interactionSource = remember { MutableInteractionSource() }
-    Column(
+    val scale by animateFloatAsState(
+        targetValue = if (active) 1f else 0.96f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "hudNavScale",
+    )
+
+    Box(
         modifier = modifier
-            .clickable(interactionSource = interactionSource, indication = null, onClick = { onSelect(tab) })
-            .padding(vertical = 2.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .fillMaxHeight()
+            .padding(4.dp)
+            .scale(scale)
+            .clip(RoundedCornerShape(25.dp))
+            .background(
+                if (active) {
+                    if (isDark) RaahiLimeGradient else SolidColor(Color(0xFF0F172A))
+                } else SolidColor(Color.Transparent)
+            )
+            .clickable(interactionSource = interactionSource, indication = null, onClick = { onSelect(tab) }),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier
-                .size(19.dp)
-                .scale(if (active) scale else 1f),
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            label,
-            color = tint,
-            fontSize = 9.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (active) activeContent else inactiveColor,
+                modifier = Modifier.size(19.dp),
+            )
+            if (active) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    label,
+                    color = activeContent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
+/**
+ * Calm Ambient Aurora Glow Backdrop — clean, subtle Cobalt & Cyan glow without noisy grid clutter.
+ */
 @Composable
-private fun CenterNavItem(current: RaahiTab, onSelect: (RaahiTab) -> Unit) {
-    val active = current == RaahiTab.AI_MECHANIC
-    val scale by animateFloatAsState(
-        targetValue = if (active) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "navCenterScale",
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    val centerBg = if (active) Color(0xFFF57C00) else Color(0xFF17191B)
-    Box(
-        modifier = Modifier
-            .size(42.dp)
-            .scale(scale)
-            .shadow(elevation = 6.dp, shape = CircleShape, spotColor = Color(0x30000000))
-            .background(centerBg, CircleShape)
-            .border(1.dp, if (active) Color(0xFFF57C00) else Color(0xFF2E3338), CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = { onSelect(RaahiTab.AI_MECHANIC) }),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            Icons.Outlined.AutoAwesome,
-            contentDescription = "AI Mechanic",
-            tint = Color.White,
-            modifier = Modifier.size(20.dp)
-        )
+fun FuturisticHudBackdrop(
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalRaahiColors.current.isDark
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        if (isDark) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x1838BDF8), Color.Transparent),
+                    center = Offset(w * 0.14f, h * 0.08f),
+                    radius = w * 0.72f,
+                ),
+                center = Offset(w * 0.14f, h * 0.08f),
+                radius = w * 0.72f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x164F8BFF), Color.Transparent),
+                    center = Offset(w * 0.86f, h * 0.36f),
+                    radius = w * 0.68f,
+                ),
+                center = Offset(w * 0.86f, h * 0.36f),
+                radius = w * 0.68f,
+            )
+        }
     }
 }
 
@@ -669,14 +738,15 @@ fun RaahiPrimaryButton(
     loading: Boolean = false,
     container: Color = RaahiPrimaryButton,
 ) {
+    val onContainer = raahiOnColor(container)
     androidx.compose.material3.Button(
         onClick = onClick,
         enabled = enabled && !loading,
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .then(if (enabled) Modifier.shadow(elevation = 4.dp, shape = RoundedCornerShape(18.dp), spotColor = container.copy(alpha = 0.45f)) else Modifier),
-        shape = RoundedCornerShape(18.dp),
+            .height(54.dp)
+            .then(if (enabled) Modifier.shadow(elevation = 6.dp, shape = RoundedCornerShape(16.dp), spotColor = container.copy(alpha = 0.45f)) else Modifier),
+        shape = RoundedCornerShape(16.dp),
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
             containerColor = container,
             disabledContainerColor = container.copy(alpha = 0.35f),
@@ -684,10 +754,10 @@ fun RaahiPrimaryButton(
     ) {
         if (loading) {
             androidx.compose.material3.CircularProgressIndicator(
-                modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp,
+                modifier = Modifier.size(22.dp), color = onContainer, strokeWidth = 2.dp,
             )
         } else {
-            Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(text, color = onContainer, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 0.2.sp)
         }
     }
 }
@@ -698,7 +768,7 @@ fun RaahiOutlineButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    tint: Color = RaahiPrimaryButton,
+    tint: Color = RaahiText,
 ) {
     androidx.compose.material3.OutlinedButton(
         onClick = onClick,
@@ -781,8 +851,8 @@ fun RaahiRideTypeBadge(rideType: String?, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(6.dp),
-        color = Color(0xFFF4F6F7),
-        border = BorderStroke(1.dp, Color(0xFFE3E7E9)),
+        color = RaahiGlassStrong,
+        border = BorderStroke(1.dp, RaahiBorder),
     ) {
         Text(
             text = if (isOwner) "By Owner" else "By Agent",
@@ -881,19 +951,20 @@ fun RaahiTripCard(
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalRaahiColors.current.isDark
-    val cardBg = if (isDark) Color(0xFF222629) else Color.White
-    val borderCol = if (isDark) Color(0xFF2E3338) else Color(0xFFE2E8F0)
+    val cardBg = RaahiGlass
+    val borderCol = RaahiBorder
     val isOwner = trip.rideType == "OWNER"
     val isRoundTrip = trip.tripType == "ROUND_TRIP"
+    val skyAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = cardBg,
-        border = BorderStroke(1.dp, if (isOwner) borderCol else Color(0xFFDDD6FE)),
-        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, if (isOwner) borderCol else RaahiHudViolet.copy(alpha = 0.45f)),
+        shadowElevation = if (isDark) 6.dp else 2.dp,
     ) {
         Column(
             modifier = Modifier
@@ -964,16 +1035,16 @@ fun RaahiTripCard(
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = when (trip.status) {
-                                "COMPLETED" -> Color(0xFFE8F8F0)
-                                "IN_PROGRESS" -> Color(0xFFEAF3FF)
-                                else -> if (isDark) Color(0xFF2A2E32) else Color(0xFFEDF0F2)
+                                "COMPLETED" -> if (isDark) Color(0xFF0F2638) else Color(0xFFE0F2FE)
+                                "IN_PROGRESS" -> if (isDark) Color(0xFF162544) else Color(0xFFEAF3FF)
+                                else -> RaahiGlassStrong
                             }
                         ) {
                             Text(
                                 text = trip.status.replace("_", " "),
                                 color = when (trip.status) {
-                                    "COMPLETED" -> Color(0xFF22B573)
-                                    "IN_PROGRESS" -> Color(0xFF2563EB)
+                                    "COMPLETED" -> skyAccent
+                                    "IN_PROGRESS" -> if (isDark) RaahiPrimary else Color(0xFF2563EB)
                                     else -> RaahiText
                                 },
                                 fontWeight = FontWeight.Bold,
@@ -991,7 +1062,7 @@ fun RaahiTripCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(modifier = Modifier.size(7.dp).background(Color(0xFF22B573), CircleShape))
+                    Box(modifier = Modifier.size(7.dp).background(skyAccent, CircleShape))
                     Text(
                         text = trip.pickupAddress.ifBlank { trip.pickupCity },
                         fontSize = 12.sp,
@@ -1017,9 +1088,9 @@ fun RaahiTripCard(
 
             // Schedule & Tour Details Snippet
             Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isDark) Color(0xFF1B1E21) else Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF2E3338) else Color(0xFFF1F5F9))
+                shape = RoundedCornerShape(10.dp),
+                color = RaahiGlassStrong,
+                border = BorderStroke(1.dp, RaahiBorderSoft)
             ) {
                 Column(
                     modifier = Modifier
@@ -1070,21 +1141,21 @@ fun RaahiTripCard(
             if (isOwner) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFF0FDF4),
-                    border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                    color = if (isDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
+                    border = BorderStroke(1.dp, skyAccent.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(modifier = Modifier.size(6.dp).background(Color(0xFF15803D), CircleShape))
+                        Box(modifier = Modifier.size(6.dp).background(skyAccent, CircleShape))
                         Text(
                             "0% Commission • Driver keeps 100% fare in direct cash",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF15803D)
+                            color = skyAccent
                         )
                     }
                 }
@@ -1102,7 +1173,7 @@ fun RaahiTripCard(
                         text = "₹${payoutAmount.toInt()}",
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 20.sp,
-                        color = if (isOwner) Color(0xFF15803D) else (if (isDark) Color(0xFFF4F6F7) else Color(0xFF25282D)),
+                        color = if (isOwner) skyAccent else RaahiText,
                     )
                     Text(
                         text = if (isOwner) "Net Cash Payout" else "Customer ₹${(trip.customerFare ?: trip.fare).toInt()} • Comm ₹${(trip.agentCommission ?: 0.0).toInt()}",
@@ -1117,7 +1188,7 @@ fun RaahiTripCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = if (isDark) Color(0xFF1E2D44) else Color(0xFFF1F5F9),
+                        color = RaahiGlassStrong,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

@@ -405,8 +405,8 @@ private fun ActiveSosBody(
                     .height(50.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (smsSent) Color(0xFF10B981) else Color.White.copy(alpha = 0.25f),
-                    disabledContainerColor = if (smsSent) Color(0xFF10B981) else Color.White.copy(alpha = 0.2f)
+                    containerColor = if (smsSent) RaahiPrimary else Color.White.copy(alpha = 0.25f),
+                    disabledContainerColor = if (smsSent) RaahiPrimary else Color.White.copy(alpha = 0.2f)
                 ),
             ) {
                 if (isSendingSms) {
