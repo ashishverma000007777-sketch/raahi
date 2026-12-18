@@ -35,6 +35,9 @@ public class VehicleDtos {
         public Integer tyreReplacedOdometerKm;
         public String batteryReplacedDate;
         public Integer batteryReplacedOdometerKm;
+        public String lastServiceParts;
+        public String bluetoothDeviceName;
+        public String bluetoothDeviceAddress;
 
         public String createdAt;
         public String updatedAt;
@@ -98,6 +101,78 @@ public class VehicleDtos {
         @Min(value = 0, message = "Odometer cannot be negative")
         @Max(value = 2000000, message = "Odometer exceeds plausible limit")
         public Integer batteryReplacedOdometerKm;
+
+        @Size(max = 500, message = "lastServiceParts exceeds 500 characters")
+        public String lastServiceParts;
+
+        @Size(max = 120, message = "bluetoothDeviceName exceeds 120 characters")
+        public String bluetoothDeviceName;
+
+        @Size(max = 64, message = "bluetoothDeviceAddress exceeds 64 characters")
+        public String bluetoothDeviceAddress;
+    }
+
+    public static class BluetoothDeviceRequest {
+        @Size(max = 120, message = "deviceName exceeds 120 characters")
+        public String deviceName;
+
+        @Size(max = 64, message = "deviceAddress exceeds 64 characters")
+        public String deviceAddress;
+    }
+
+    public static class RecordVehicleDriveRequest {
+        @NotBlank(message = "clientTripId is required")
+        @Size(max = 80, message = "clientTripId exceeds 80 characters")
+        public String clientTripId;
+
+        @NotBlank(message = "detectionSource is required")
+        @Size(max = 30, message = "detectionSource exceeds 30 characters")
+        public String detectionSource;
+
+        @Size(max = 120)
+        public String bluetoothDeviceName;
+
+        @NotBlank(message = "startedAt is required")
+        public String startedAt;
+
+        @NotBlank(message = "endedAt is required")
+        public String endedAt;
+
+        @NotNull(message = "distanceKm is required")
+        @PositiveOrZero(message = "distanceKm cannot be negative")
+        @Max(value = 50000, message = "distanceKm exceeds plausible limit")
+        public BigDecimal distanceKm;
+
+        @Min(value = 0)
+        @Max(value = 2000000)
+        public Integer startOdometerKm;
+
+        @Min(value = 0)
+        @Max(value = 2000000)
+        public Integer endOdometerKm;
+
+        @PositiveOrZero
+        public BigDecimal maxSpeedKmh;
+
+        @PositiveOrZero
+        public BigDecimal avgSpeedKmh;
+    }
+
+    public static class VehicleDriveLogDto {
+        public String id;
+        public String clientTripId;
+        public String vehicleId;
+        public String detectionSource;
+        public String bluetoothDeviceName;
+        public String startedAt;
+        public String endedAt;
+        public Double distanceKm;
+        public Integer startOdometerKm;
+        public Integer endOdometerKm;
+        public Double maxSpeedKmh;
+        public Double avgSpeedKmh;
+        public Integer currentVehicleOdometerKm;
+        public Boolean deduplicated;
     }
 
     public static class UpdateOdometerRequest {

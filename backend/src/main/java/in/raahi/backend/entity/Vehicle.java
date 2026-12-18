@@ -79,6 +79,15 @@ public class Vehicle {
     @Column(name = "battery_replaced_odometer_km")
     private Integer batteryReplacedOdometerKm;
 
+    @Column(name = "last_service_parts", columnDefinition = "TEXT")
+    private String lastServiceParts;
+
+    @Column(name = "bluetooth_device_name")
+    private String bluetoothDeviceName;
+
+    @Column(name = "bluetooth_device_address")
+    private String bluetoothDeviceAddress;
+
     @Column(name = "created_at")
     private Instant createdAt = Instant.now();
 
@@ -122,6 +131,12 @@ public class Vehicle {
     public void setBatteryReplacedDate(LocalDate v) { this.batteryReplacedDate = v; }
     public Integer getBatteryReplacedOdometerKm() { return batteryReplacedOdometerKm; }
     public void setBatteryReplacedOdometerKm(Integer v) { this.batteryReplacedOdometerKm = v; }
+    public String getLastServiceParts() { return lastServiceParts; }
+    public void setLastServiceParts(String v) { this.lastServiceParts = v; }
+    public String getBluetoothDeviceName() { return bluetoothDeviceName; }
+    public void setBluetoothDeviceName(String v) { this.bluetoothDeviceName = v; }
+    public String getBluetoothDeviceAddress() { return bluetoothDeviceAddress; }
+    public void setBluetoothDeviceAddress(String v) { this.bluetoothDeviceAddress = v; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant v) { this.updatedAt = v; }

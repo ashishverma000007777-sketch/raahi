@@ -4,10 +4,12 @@ import in.raahi.backend.dto.ApiResponse;
 import in.raahi.backend.dto.VehicleDtos.*;
 import in.raahi.backend.entity.User;
 import in.raahi.backend.entity.Vehicle;
+import in.raahi.backend.entity.VehicleDriveLog;
 import in.raahi.backend.entity.VehicleOdometerLog;
 import in.raahi.backend.entity.VehicleServiceRecord;
 import in.raahi.backend.exception.ApiException;
 import in.raahi.backend.repository.UserRepository;
+import in.raahi.backend.repository.VehicleDriveLogRepository;
 import in.raahi.backend.repository.VehicleOdometerLogRepository;
 import in.raahi.backend.repository.VehicleRepository;
 import in.raahi.backend.repository.VehicleServiceRecordRepository;
@@ -15,13 +17,17 @@ import in.raahi.backend.security.AuthenticatedUser;
 import in.raahi.backend.stats.OdometerRules;
 import in.raahi.backend.service.CarHealthService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -38,9 +44,27 @@ public class VehicleController {
     private final VehicleRepository vehicleRepository;
     private final VehicleServiceRecordRepository serviceRecordRepository;
     private final VehicleOdometerLogRepository odometerLogRepository;
+    private final VehicleDriveLogRepository driveLogRepository;
     private final UserRepository userRepository;
     private final CarHealthService carHealthService;
     private final in.raahi.backend.security.RateLimiter rateLimiter;
+
+    @Autowired
+    public VehicleController(VehicleRepository vehicleRepository,
+                              VehicleServiceRecordRepository serviceRecordRepository,
+                              VehicleOdometerLogRepository odometerLogRepository,
+                              VehicleDriveLogRepository driveLogRepository,
+                              UserRepository userRepository,
+                              CarHealthService carHealthService,
+                              in.raahi.backend.security.RateLimiter rateLimiter) {
+        this.vehicleRepository = vehicleRepository;
+        this.serviceRecordRepository = serviceRecordRepository;
+        this.odometerLogRepository = odometerLogRepository;
+        this.driveLogRepository = driveLogRepository;
+        this.userRepository = userRepository;
+        this.carHealthService = carHealthService;
+        this.rateLimiter = rateLimiter;
+    }
 
     public VehicleController(VehicleRepository vehicleRepository,
                               VehicleServiceRecordRepository serviceRecordRepository,
@@ -48,12 +72,7 @@ public class VehicleController {
                               UserRepository userRepository,
                               CarHealthService carHealthService,
                               in.raahi.backend.security.RateLimiter rateLimiter) {
-        this.vehicleRepository = vehicleRepository;
-        this.serviceRecordRepository = serviceRecordRepository;
-        this.odometerLogRepository = odometerLogRepository;
-        this.userRepository = userRepository;
-        this.carHealthService = carHealthService;
-        this.rateLimiter = rateLimiter;
+        this(vehicleRepository, serviceRecordRepository, odometerLogRepository, null, userRepository, carHealthService, rateLimiter);
     }
 
     @GetMapping("/me")
@@ -109,6 +128,13 @@ public class VehicleController {
         v.setTyreReplacedOdometerKm(req.tyreReplacedOdometerKm);
         v.setBatteryReplacedDate(parseDate(req.batteryReplacedDate, "batteryReplacedDate"));
         v.setBatteryReplacedOdometerKm(req.batteryReplacedOdometerKm);
+        v.setLastServiceParts(blankToNull(req.lastServiceParts));
+        if (req.bluetoothDeviceName != null) {
+            v.setBluetoothDeviceName(blankToNull(req.bluetoothDeviceName));
+        }
+        if (req.bluetoothDeviceAddress != null) {
+            v.setBluetoothDeviceAddress(blankToNull(req.bluetoothDeviceAddress));
+        }
         v.setUpdatedAt(Instant.now());
         if (odometerChanged) v.setOdometerUpdatedAt(Instant.now());
 
@@ -119,6 +145,23 @@ public class VehicleController {
             log.setVehicle(v);
             log.setOdometerKm(req.odometerKm);
             odometerLogRepository.save(log);
+        }
+
+        // Persist initial service record from onboarding checklist idempotently
+        if (v.getLastServiceDate() != null && (v.getLastServiceOdometerKm() != null || v.getLastServiceParts() != null)) {
+            int serviceOdo = v.getLastServiceOdometerKm() != null ? v.getLastServiceOdometerKm() : v.getOdometerKm();
+            boolean alreadyLogged = serviceRecordRepository.existsByVehicleIdAndServiceDateAndOdometerKm(
+                    v.getId(), v.getLastServiceDate(), serviceOdo);
+            if (!alreadyLogged) {
+                VehicleServiceRecord initialService = new VehicleServiceRecord();
+                initialService.setVehicle(v);
+                initialService.setServiceDate(v.getLastServiceDate());
+                initialService.setOdometerKm(serviceOdo);
+                initialService.setServiceType("General Service");
+                initialService.setPartsReplaced(v.getLastServiceParts());
+                initialService.setNotes("Recorded during vehicle setup");
+                serviceRecordRepository.save(initialService);
+            }
         }
 
         return ApiResponse.ok(toDto(v));
@@ -219,6 +262,108 @@ public class VehicleController {
         return ApiResponse.ok(toDto(record));
     }
 
+    @PutMapping("/me/bluetooth")
+    @Transactional
+    public ApiResponse<VehicleDto> updateBluetoothDevice(@AuthenticationPrincipal AuthenticatedUser principal,
+                                                         @Valid @RequestBody BluetoothDeviceRequest req) {
+        if (!rateLimiter.allow("vehicle:bt:" + principal.userId(), 30, java.time.Duration.ofHours(1))) {
+            throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Bluetooth device updates too frequent. Please wait.");
+        }
+        Vehicle v = requireVehicle(principal);
+        v.setBluetoothDeviceName(blankToNull(req.deviceName));
+        v.setBluetoothDeviceAddress(blankToNull(req.deviceAddress));
+        v.setUpdatedAt(Instant.now());
+        v = vehicleRepository.save(v);
+        return ApiResponse.ok(toDto(v));
+    }
+
+    @GetMapping("/me/drives")
+    public ApiResponse<List<VehicleDriveLogDto>> listDrives(@AuthenticationPrincipal AuthenticatedUser principal) {
+        if (driveLogRepository == null) return ApiResponse.ok(List.of());
+        Vehicle v = vehicleRepository.findByUserId(principal.userId()).orElse(null);
+        Integer currentOdo = v != null ? v.getOdometerKm() : null;
+        List<VehicleDriveLogDto> list = driveLogRepository.findTop50ByUserIdOrderByStartedAtDesc(principal.userId())
+                .stream()
+                .map(d -> toDto(d, currentOdo, false))
+                .collect(Collectors.toList());
+        return ApiResponse.ok(list);
+    }
+
+    /**
+     * Idempotent automatic/offline drive recording keyed by (user_id, client_trip_id).
+     * Retries when internet reconnects never duplicate records or double-increment the odometer.
+     */
+    @PostMapping("/me/drives")
+    @Transactional
+    public ApiResponse<VehicleDriveLogDto> recordDrive(@AuthenticationPrincipal AuthenticatedUser principal,
+                                                       @Valid @RequestBody RecordVehicleDriveRequest req) {
+        if (driveLogRepository == null) {
+            throw ApiException.badRequest("NOT_SUPPORTED", "Drive logging unavailable");
+        }
+        if (!rateLimiter.allow("vehicle:drive:" + principal.userId(), 120, java.time.Duration.ofHours(1))) {
+            throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Drive sync too frequent. Please wait.");
+        }
+
+        String cleanClientTripId = req.clientTripId.trim();
+        Optional<VehicleDriveLog> existing = driveLogRepository.findByUserIdAndClientTripId(principal.userId(), cleanClientTripId);
+        Vehicle v = vehicleRepository.findByUserId(principal.userId()).orElse(null);
+        if (existing.isPresent()) {
+            return ApiResponse.ok(toDto(existing.get(), v != null ? v.getOdometerKm() : null, true));
+        }
+
+        User user = userRepository.findById(principal.userId())
+                .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "User not found"));
+
+        Instant startedAt = parseInstant(req.startedAt, "startedAt");
+        Instant endedAt = parseInstant(req.endedAt, "endedAt");
+        if (endedAt.isBefore(startedAt)) {
+            throw ApiException.badRequest("INVALID_TIMESTAMPS", "endedAt cannot precede startedAt");
+        }
+
+        VehicleDriveLog.DetectionSource source = parseDetectionSource(req.detectionSource);
+
+        VehicleDriveLog logEntry = new VehicleDriveLog();
+        logEntry.setUser(user);
+        logEntry.setVehicle(v);
+        logEntry.setClientTripId(cleanClientTripId);
+        logEntry.setDetectionSource(source);
+        logEntry.setBluetoothDeviceName(blankToNull(req.bluetoothDeviceName));
+        logEntry.setStartedAt(startedAt);
+        logEntry.setEndedAt(endedAt);
+        logEntry.setDistanceKm(req.distanceKm.setScale(2, RoundingMode.HALF_UP));
+        logEntry.setMaxSpeedKmh(req.maxSpeedKmh);
+        logEntry.setAvgSpeedKmh(req.avgSpeedKmh);
+
+        Integer startOdo = req.startOdometerKm != null ? req.startOdometerKm : (v != null ? v.getOdometerKm() : null);
+        int deltaKm = req.distanceKm.setScale(0, RoundingMode.HALF_UP).intValue();
+        Integer targetOdo = null;
+        if (v != null && v.getOdometerKm() != null) {
+            // If client computed endOdometerKm from trip startOdometerKm + total trip distance,
+            // never add deltaKm on top of v.getOdometerKm() again (which may already reflect
+            // mid-trip syncs), preventing double-counting.
+            int candidate = req.endOdometerKm != null
+                    ? req.endOdometerKm
+                    : (v.getOdometerKm() + Math.max(0, deltaKm));
+            targetOdo = Math.max(v.getOdometerKm(), candidate);
+            if (OdometerRules.advances(v.getOdometerKm(), targetOdo)) {
+                v.setOdometerKm(targetOdo);
+                v.setOdometerUpdatedAt(Instant.now());
+                v.setUpdatedAt(Instant.now());
+                vehicleRepository.save(v);
+
+                VehicleOdometerLog odoLog = new VehicleOdometerLog();
+                odoLog.setVehicle(v);
+                odoLog.setOdometerKm(targetOdo);
+                odometerLogRepository.save(odoLog);
+            }
+        }
+        logEntry.setStartOdometerKm(startOdo);
+        logEntry.setEndOdometerKm(targetOdo != null ? targetOdo : req.endOdometerKm);
+
+        logEntry = driveLogRepository.save(logEntry);
+        return ApiResponse.ok(toDto(logEntry, v != null ? v.getOdometerKm() : null, false));
+    }
+
     private Vehicle requireVehicle(AuthenticatedUser principal) {
         return vehicleRepository.findByUserId(principal.userId())
                 .orElseThrow(() -> ApiException.notFound("VEHICLE_NOT_FOUND", "No vehicle set up yet"));
@@ -241,13 +386,29 @@ public class VehicleController {
         }
     }
 
+    private Instant parseInstant(String raw, String field) {
+        try {
+            return Instant.parse(raw.trim());
+        } catch (Exception e) {
+            throw ApiException.badRequest("INVALID_TIMESTAMP", field + " must be an ISO-8601 instant");
+        }
+    }
+
+    private VehicleDriveLog.DetectionSource parseDetectionSource(String raw) {
+        try {
+            return VehicleDriveLog.DetectionSource.valueOf(raw.trim().toUpperCase());
+        } catch (Exception e) {
+            throw ApiException.badRequest("INVALID_DETECTION_SOURCE", "detectionSource must be BLUETOOTH_GPS, GPS_ONLY, or MANUAL");
+        }
+    }
+
     private String blankToNull(String s) {
         return (s == null || s.isBlank()) ? null : s.trim();
     }
 
     private VehicleDto toDto(Vehicle v) {
         VehicleDto dto = new VehicleDto();
-        dto.id = v.getId().toString();
+        dto.id = v.getId() == null ? null : v.getId().toString();
         dto.brand = v.getBrand();
         dto.model = v.getModel();
         dto.variant = v.getVariant();
@@ -264,8 +425,32 @@ public class VehicleController {
         dto.tyreReplacedOdometerKm = v.getTyreReplacedOdometerKm();
         dto.batteryReplacedDate = v.getBatteryReplacedDate() == null ? null : v.getBatteryReplacedDate().toString();
         dto.batteryReplacedOdometerKm = v.getBatteryReplacedOdometerKm();
+        dto.lastServiceParts = v.getLastServiceParts();
+        dto.bluetoothDeviceName = v.getBluetoothDeviceName();
+        dto.bluetoothDeviceAddress = v.getBluetoothDeviceAddress();
         dto.createdAt = v.getCreatedAt() == null ? null : v.getCreatedAt().toString();
         dto.updatedAt = v.getUpdatedAt() == null ? null : v.getUpdatedAt().toString();
+        return dto;
+    }
+
+    private VehicleDriveLogDto toDto(VehicleDriveLog d, Integer currentVehicleOdometerKm, boolean deduplicated) {
+        VehicleDriveLogDto dto = new VehicleDriveLogDto();
+        dto.id = d.getId() != null ? d.getId().toString() : null;
+        dto.clientTripId = d.getClientTripId();
+        dto.vehicleId = (d.getVehicle() != null && d.getVehicle().getId() != null)
+                ? d.getVehicle().getId().toString()
+                : null;
+        dto.detectionSource = d.getDetectionSource() != null ? d.getDetectionSource().name() : null;
+        dto.bluetoothDeviceName = d.getBluetoothDeviceName();
+        dto.startedAt = d.getStartedAt() != null ? d.getStartedAt().toString() : null;
+        dto.endedAt = d.getEndedAt() != null ? d.getEndedAt().toString() : null;
+        dto.distanceKm = d.getDistanceKm() != null ? d.getDistanceKm().doubleValue() : 0.0;
+        dto.startOdometerKm = d.getStartOdometerKm();
+        dto.endOdometerKm = d.getEndOdometerKm();
+        dto.maxSpeedKmh = d.getMaxSpeedKmh() != null ? d.getMaxSpeedKmh().doubleValue() : null;
+        dto.avgSpeedKmh = d.getAvgSpeedKmh() != null ? d.getAvgSpeedKmh().doubleValue() : null;
+        dto.currentVehicleOdometerKm = currentVehicleOdometerKm;
+        dto.deduplicated = deduplicated;
         return dto;
     }
 

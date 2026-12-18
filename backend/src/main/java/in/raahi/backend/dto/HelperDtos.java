@@ -92,6 +92,16 @@ public class HelperDtos {
         public String aiNote;
     }
 
+    public static class DocumentPreviewResponse {
+        public boolean valid;
+        public String docType;
+        public String detectedDocument;
+        public String extractedName;
+        public String aadhaarLast4;
+        public boolean nameMatches;
+        public String message;
+    }
+
     public static class RejectRequest {
         @jakarta.validation.constraints.NotBlank(message = "reason is required")
         @jakarta.validation.constraints.Size(max = 500, message = "reason exceeds 500 characters")

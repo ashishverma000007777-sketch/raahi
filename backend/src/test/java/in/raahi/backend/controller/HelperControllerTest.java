@@ -5,6 +5,7 @@ import in.raahi.backend.entity.User;
 import in.raahi.backend.entity.VerificationDocument;
 import in.raahi.backend.exception.ApiException;
 import in.raahi.backend.ai.AiTamperScreeningProvider;
+import in.raahi.backend.ai.DocumentVerificationProvider;
 import in.raahi.backend.repository.HelperApplicationRepository;
 import in.raahi.backend.repository.MechanicProfileRepository;
 import in.raahi.backend.repository.UserRepository;
@@ -31,6 +32,7 @@ class HelperControllerTest {
     private UserRepository userRepository;
     private MechanicProfileRepository mechanicProfileRepository;
     private AiTamperScreeningProvider aiTamperScreeningProvider;
+    private DocumentVerificationProvider documentVerificationProvider;
     private RateLimiter rateLimiter;
     private HelperController controller;
 
@@ -48,6 +50,7 @@ class HelperControllerTest {
         userRepository = mock(UserRepository.class);
         mechanicProfileRepository = mock(MechanicProfileRepository.class);
         aiTamperScreeningProvider = mock(AiTamperScreeningProvider.class);
+        documentVerificationProvider = mock(DocumentVerificationProvider.class);
         rateLimiter = mock(RateLimiter.class);
         adminGuard = mock(in.raahi.backend.service.AdminGuard.class);
         audit = mock(in.raahi.backend.service.AuditService.class);
@@ -60,7 +63,8 @@ class HelperControllerTest {
                 aiTamperScreeningProvider,
                 rateLimiter,
                 audit,
-                adminGuard
+                adminGuard,
+                documentVerificationProvider
         );
 
         ownerId = UUID.randomUUID();
@@ -74,6 +78,14 @@ class HelperControllerTest {
         owner.setEmailVerified(true);
 
         when(rateLimiter.allow(anyString(), anyInt(), any())).thenReturn(true);
+        when(documentVerificationProvider.verifyDocument(any(), any(), any(), any())).thenAnswer(inv -> {
+            VerificationDocument.DocType dt = inv.getArgument(0);
+            String expectedName = inv.getArgument(3);
+            return new DocumentVerificationProvider.VerificationResult(
+                    true, dt.name(), expectedName, "9012", "default-test-hash", true,
+                    VerificationDocument.AiStatus.LIKELY_UNMODIFIED, "Verified"
+            );
+        });
     }
 
     @Test
@@ -477,5 +489,63 @@ class HelperControllerTest {
         assertEquals("REJECTED", res.data.status);
         assertTrue(res.data.rejectionReason.contains("Resubmission requested"));
         verify(audit).log(eq(strangerId), eq("ADMIN"), eq("HELPER_RESUBMISSION_REQUESTED"), eq("HELPER_APPLICATION"), eq(appId.toString()), eq("Aadhaar back is blurry. Please upload a clear photo."));
+    }
+
+    @Test
+    void testVerifyDocumentPreviewRejectsNonAadhaarNameMismatchAndDuplicateAadhaar() throws Exception {
+        AuthenticatedUser principal = new AuthenticatedUser(ownerId, "DRIVER");
+        when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
+
+        byte[] validJpeg = new byte[120];
+        validJpeg[0] = (byte) 0xFF;
+        validJpeg[1] = (byte) 0xD8;
+        validJpeg[2] = (byte) 0xFF;
+        MockMultipartFile file = new MockMultipartFile("file", "doc.jpg", "image/jpeg", validJpeg);
+
+        // 1. Non-Aadhaar photo rejected
+        when(documentVerificationProvider.verifyDocument(
+                VerificationDocument.DocType.AADHAAR_FRONT, validJpeg, "image/jpeg", owner.getName()
+        )).thenReturn(new DocumentVerificationProvider.VerificationResult(
+                false, "RANDOM_PHOTO", null, null, null, false,
+                VerificationDocument.AiStatus.POTENTIALLY_MANIPULATED,
+                "This image does not look like an Aadhaar Card"
+        ));
+        ApiException invalidEx = assertThrows(ApiException.class,
+                () -> controller.verifyDocumentPreview(principal, "AADHAAR_FRONT", file));
+        assertEquals("INVALID_AADHAAR_DOCUMENT", invalidEx.code);
+
+        // 2. Name mismatch rejected
+        when(documentVerificationProvider.verifyDocument(
+                VerificationDocument.DocType.AADHAAR_FRONT, validJpeg, "image/jpeg", owner.getName()
+        )).thenReturn(new DocumentVerificationProvider.VerificationResult(
+                false, "AADHAAR_FRONT", "Someone Else", "9012", "hash123", false,
+                VerificationDocument.AiStatus.SUSPICIOUS,
+                "Name on Aadhaar does not match your Raahi profile name"
+        ));
+        ApiException mismatchEx = assertThrows(ApiException.class,
+                () -> controller.verifyDocumentPreview(principal, "AADHAAR_FRONT", file));
+        assertEquals("AADHAAR_NAME_MISMATCH", mismatchEx.code);
+
+        // 3. Duplicate Aadhaar across two accounts rejected
+        when(documentVerificationProvider.verifyDocument(
+                VerificationDocument.DocType.AADHAAR_FRONT, validJpeg, "image/jpeg", owner.getName()
+        )).thenReturn(new DocumentVerificationProvider.VerificationResult(
+                true, "AADHAAR_FRONT", "Owner User", "9012", "hash123", true,
+                VerificationDocument.AiStatus.LIKELY_UNMODIFIED,
+                "Aadhaar front verified"
+        ));
+        when(applicationRepository.existsByAadhaarHashAndUserIdNot("hash123", ownerId)).thenReturn(true);
+
+        ApiException dupEx = assertThrows(ApiException.class,
+                () -> controller.verifyDocumentPreview(principal, "AADHAAR_FRONT", file));
+        assertEquals(HttpStatus.CONFLICT, dupEx.status);
+        assertEquals("DUPLICATE_AADHAAR", dupEx.code);
+
+        // 4. Unique valid Aadhaar passes
+        when(applicationRepository.existsByAadhaarHashAndUserIdNot("hash123", ownerId)).thenReturn(false);
+        var okRes = controller.verifyDocumentPreview(principal, "AADHAAR_FRONT", file);
+        assertTrue(okRes.success);
+        assertTrue(okRes.data.valid);
+        assertEquals("9012", okRes.data.aadhaarLast4);
     }
 }

@@ -16,6 +16,8 @@ public class AuthDtos {
         public String requestedRole; // optional, defaults to DRIVER server-side; client cannot pick ADMIN/etc
         @Size(max = 255)
         public String email; // optional expected email for verification matching
+        @Size(max = 128)
+        public String deviceId; // hardware/OS device identifier to enforce 1 account per phone
     }
 
     public static class VerifyResponse {

@@ -491,5 +491,51 @@ class AuthControllerTest {
         assertFalse(res.data.isNewUser, "Existing owner with name must not be marked isNewUser");
         assertEquals("VEHICLE_OWNER", res.data.user.role);
     }
+
+    @Test
+    void testVerify_BindsDeviceAndBlocksSecondAccountOnSamePhone() {
+        String deviceId = "dev_abc123456789";
+
+        User firstUser = new User();
+        firstUser.setId(UUID.randomUUID());
+        firstUser.setFirebaseUid("uid-user-1");
+        firstUser.setPhone("+919876543210");
+        firstUser.setName("First User");
+        firstUser.setRole(User.Role.VEHICLE_OWNER);
+        firstUser.setStatus(User.Status.ACTIVE);
+        firstUser.setBoundDeviceId(deviceId);
+
+        FirebaseToken secondToken = mock(FirebaseToken.class);
+        when(secondToken.getUid()).thenReturn("uid-user-2");
+        when(secondToken.getClaims()).thenReturn(Map.of("phone_number", "+919876500000"));
+        when(firebaseVerifier.verify("token-second-user")).thenReturn(secondToken);
+
+        when(userRepository.findByFirebaseUid("uid-user-2")).thenReturn(Optional.empty());
+        when(userRepository.findByPhoneIn(any())).thenReturn(List.of());
+        when(userRepository.findByBoundDeviceId(deviceId)).thenReturn(Optional.of(firstUser));
+
+        VerifyRequest req = new VerifyRequest();
+        req.idToken = "token-second-user";
+        req.deviceId = deviceId;
+
+        ApiException ex = assertThrows(ApiException.class, () -> controller.verify(req, null));
+        assertEquals(HttpStatus.FORBIDDEN, ex.status);
+        assertEquals("DEVICE_BOUND_TO_ANOTHER_ACCOUNT", ex.code);
+
+        // Same first user signing back in on the same device succeeds
+        FirebaseToken firstToken = mock(FirebaseToken.class);
+        when(firstToken.getUid()).thenReturn("uid-user-1");
+        when(firstToken.getClaims()).thenReturn(Map.of("phone_number", "+919876543210"));
+        when(firebaseVerifier.verify("token-first-user")).thenReturn(firstToken);
+        when(userRepository.findByFirebaseUid("uid-user-1")).thenReturn(Optional.of(firstUser));
+
+        VerifyRequest firstReq = new VerifyRequest();
+        firstReq.idToken = "token-first-user";
+        firstReq.deviceId = deviceId;
+
+        var firstRes = controller.verify(firstReq, null);
+        assertTrue(firstRes.success);
+        assertEquals(firstUser.getId().toString(), firstRes.data.user.id);
+    }
 }
 

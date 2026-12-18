@@ -95,6 +95,9 @@ public class User {
     @Column(name = "preferred_pickup_city")
     private String preferredPickupCity;
 
+    @Column(name = "bound_device_id", length = 128)
+    private String boundDeviceId;
+
     public enum Role { DRIVER, MECHANIC, HELPER, ADMIN, TRAVEL_AGENT, VEHICLE_OWNER, OWNER }
     public enum Status { ACTIVE, SUSPENDED }
 
@@ -158,4 +161,6 @@ public class User {
     public void setMarketplaceOnline(boolean marketplaceOnline) { this.marketplaceOnline = marketplaceOnline; }
     public String getPreferredPickupCity() { return preferredPickupCity; }
     public void setPreferredPickupCity(String preferredPickupCity) { this.preferredPickupCity = preferredPickupCity; }
+    public String getBoundDeviceId() { return boundDeviceId; }
+    public void setBoundDeviceId(String boundDeviceId) { this.boundDeviceId = boundDeviceId; }
 }

@@ -19,4 +19,6 @@ public interface HelperApplicationRepository extends JpaRepository<HelperApplica
 
     @Query("select a from HelperApplication a join fetch a.user left join fetch a.aadhaarFront left join fetch a.aadhaarBack left join fetch a.selfie where a.status = :status order by a.submittedAt asc")
     List<HelperApplication> findByStatusOrderBySubmittedAtAsc(@Param("status") HelperApplication.Status status);
+
+    boolean existsByAadhaarHashAndUserIdNot(String aadhaarHash, UUID userId);
 }

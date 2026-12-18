@@ -1,6 +1,7 @@
 package in.raahi.backend.controller;
 
 import in.raahi.backend.ai.AiTamperScreeningProvider;
+import in.raahi.backend.ai.DocumentVerificationProvider;
 import in.raahi.backend.dto.ApiResponse;
 import in.raahi.backend.dto.HelperDtos.*;
 import in.raahi.backend.entity.HelperApplication;
@@ -44,6 +45,28 @@ public class HelperController {
     private final RateLimiter rateLimiter;
     private final in.raahi.backend.service.AuditService audit;
     private final in.raahi.backend.service.AdminGuard adminGuard;
+    private final DocumentVerificationProvider documentVerificationProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public HelperController(HelperApplicationRepository applicationRepository,
+                             VerificationDocumentRepository documentRepository,
+                             UserRepository userRepository,
+                             MechanicProfileRepository mechanicProfileRepository,
+                             AiTamperScreeningProvider aiTamperScreeningProvider,
+                             RateLimiter rateLimiter,
+                             in.raahi.backend.service.AuditService audit,
+                             in.raahi.backend.service.AdminGuard adminGuard,
+                             DocumentVerificationProvider documentVerificationProvider) {
+        this.applicationRepository = applicationRepository;
+        this.documentRepository = documentRepository;
+        this.userRepository = userRepository;
+        this.mechanicProfileRepository = mechanicProfileRepository;
+        this.aiTamperScreeningProvider = aiTamperScreeningProvider;
+        this.rateLimiter = rateLimiter;
+        this.audit = audit;
+        this.adminGuard = adminGuard;
+        this.documentVerificationProvider = documentVerificationProvider;
+    }
 
     public HelperController(HelperApplicationRepository applicationRepository,
                              VerificationDocumentRepository documentRepository,
@@ -53,17 +76,51 @@ public class HelperController {
                              RateLimiter rateLimiter,
                              in.raahi.backend.service.AuditService audit,
                              in.raahi.backend.service.AdminGuard adminGuard) {
-        this.applicationRepository = applicationRepository;
-        this.documentRepository = documentRepository;
-        this.userRepository = userRepository;
-        this.mechanicProfileRepository = mechanicProfileRepository;
-        this.aiTamperScreeningProvider = aiTamperScreeningProvider;
-        this.rateLimiter = rateLimiter;
-        this.audit = audit;
-        this.adminGuard = adminGuard;
+        this(applicationRepository, documentRepository, userRepository, mechanicProfileRepository,
+                aiTamperScreeningProvider, rateLimiter, audit, adminGuard, null);
     }
 
     // ---- Applicant-facing ----
+
+    @PostMapping(value = "/api/v1/helper/documents/verify-preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<DocumentPreviewResponse> verifyDocumentPreview(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestParam("docType") String docTypeRaw,
+            @RequestParam("file") MultipartFile file
+    ) throws IOException {
+        if (!rateLimiter.allow("helper:verify-doc:" + principal.userId(), 20, Duration.ofMinutes(10))) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Too many verification checks. Please wait.");
+        }
+        User user = userRepository.findById(principal.userId())
+                .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "User not found"));
+
+        VerificationDocument.DocType docType;
+        try {
+            docType = VerificationDocument.DocType.valueOf(docTypeRaw.trim().toUpperCase());
+        } catch (Exception e) {
+            throw ApiException.badRequest("INVALID_DOC_TYPE", "docType must be AADHAAR_FRONT, AADHAAR_BACK, or SELFIE");
+        }
+        if (file == null || file.isEmpty()) {
+            throw ApiException.badRequest("MISSING_DOCUMENT", docType + " is required");
+        }
+        if (file.getSize() > MAX_DOC_BYTES) {
+            throw ApiException.badRequest("DOCUMENT_TOO_LARGE", docType + " exceeds the 8MB limit");
+        }
+        byte[] bytes = file.getBytes();
+        String mime = detectAndValidateMimeType(docType, bytes);
+
+        DocumentVerificationProvider.VerificationResult result = verifyWithAiOrThrow(user, docType, bytes, mime);
+
+        DocumentPreviewResponse res = new DocumentPreviewResponse();
+        res.valid = result.valid();
+        res.docType = docType.name();
+        res.detectedDocument = result.detectedDocument();
+        res.extractedName = result.extractedName();
+        res.aadhaarLast4 = result.aadhaarLast4();
+        res.nameMatches = result.nameMatches();
+        res.message = result.message();
+        return ApiResponse.ok(res);
+    }
 
     @PostMapping(value = "/api/v1/helper/apply", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Transactional
@@ -138,10 +195,16 @@ public class HelperController {
         application.setReviewedAt(null);
         application.setReviewedBy(null);
 
-        application.setAadhaarFront(storeDocument(user, VerificationDocument.DocType.AADHAAR_FRONT, aadhaarFront));
-        application.setAadhaarBack(storeDocument(user, VerificationDocument.DocType.AADHAAR_BACK, aadhaarBack));
+        VerifiedDoc frontVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.AADHAAR_FRONT, aadhaarFront);
+        VerifiedDoc backVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.AADHAAR_BACK, aadhaarBack);
+        application.setAadhaarFront(frontVerified.doc());
+        application.setAadhaarBack(backVerified.doc());
+        if (frontVerified.aadhaarHash() != null) {
+            application.setAadhaarHash(frontVerified.aadhaarHash());
+        }
         if (selfie != null && !selfie.isEmpty()) {
-            application.setSelfie(storeDocument(user, VerificationDocument.DocType.SELFIE, selfie));
+            VerifiedDoc selfieVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.SELFIE, selfie);
+            application.setSelfie(selfieVerified.doc());
         }
 
         application = applicationRepository.save(application);
@@ -424,7 +487,54 @@ public class HelperController {
         return String.join(",", list);
     }
 
-    private VerificationDocument storeDocument(User user, VerificationDocument.DocType type, MultipartFile file) throws IOException {
+    private record VerifiedDoc(VerificationDocument doc, String aadhaarHash) {}
+
+    private DocumentVerificationProvider.VerificationResult verifyWithAiOrThrow(
+            User user,
+            VerificationDocument.DocType type,
+            byte[] bytes,
+            String mime
+    ) {
+        if (documentVerificationProvider == null) {
+            AiTamperScreeningProvider.ScreeningResult screening = aiTamperScreeningProvider.screen(bytes, mime);
+            return new DocumentVerificationProvider.VerificationResult(
+                    true, type.name(), user.getName(), null, null, true, screening.status(), screening.note()
+            );
+        }
+
+        DocumentVerificationProvider.VerificationResult result =
+                documentVerificationProvider.verifyDocument(type, bytes, mime, user.getName());
+        if (result == null) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_VERIFICATION_UNAVAILABLE",
+                    "AI document verification returned no result. Please try again.");
+        }
+
+        if (!result.valid()) {
+            if (result.aiStatus() == VerificationDocument.AiStatus.UNAVAILABLE) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_VERIFICATION_UNAVAILABLE", result.message());
+            }
+            if (type == VerificationDocument.DocType.AADHAAR_FRONT
+                    && !result.nameMatches()
+                    && result.extractedName() != null
+                    && user.getName() != null
+                    && !user.getName().isBlank()) {
+                throw ApiException.badRequest("AADHAAR_NAME_MISMATCH", result.message());
+            }
+            throw ApiException.badRequest("INVALID_AADHAAR_DOCUMENT", result.message());
+        }
+
+        if (type == VerificationDocument.DocType.AADHAAR_FRONT && result.aadhaarHash() != null) {
+            if (applicationRepository.existsByAadhaarHashAndUserIdNot(result.aadhaarHash(), user.getId())) {
+                throw ApiException.conflict(
+                        "DUPLICATE_AADHAAR",
+                        "This Aadhaar card is already linked to another Raahi account. One person cannot create two accounts."
+                );
+            }
+        }
+        return result;
+    }
+
+    private VerifiedDoc storeAndVerifyDocument(User user, VerificationDocument.DocType type, MultipartFile file) throws IOException {
         if (file.isEmpty()) {
             throw ApiException.badRequest("MISSING_DOCUMENT", type + " is required");
         }
@@ -434,17 +544,16 @@ public class HelperController {
 
         byte[] bytes = file.getBytes();
         String validatedContentType = detectAndValidateMimeType(type, bytes);
-
-        AiTamperScreeningProvider.ScreeningResult screening = aiTamperScreeningProvider.screen(bytes, validatedContentType);
+        DocumentVerificationProvider.VerificationResult aiResult = verifyWithAiOrThrow(user, type, bytes, validatedContentType);
 
         VerificationDocument doc = new VerificationDocument();
         doc.setUser(user);
         doc.setDocType(type);
         doc.setContent(bytes);
         doc.setContentType(validatedContentType);
-        doc.setAiStatus(screening.status());
-        doc.setAiNote(screening.note());
-        return documentRepository.save(doc);
+        doc.setAiStatus(aiResult.aiStatus());
+        doc.setAiNote(aiResult.message());
+        return new VerifiedDoc(documentRepository.save(doc), aiResult.aadhaarHash());
     }
 
     private String detectAndValidateMimeType(VerificationDocument.DocType type, byte[] bytes) {

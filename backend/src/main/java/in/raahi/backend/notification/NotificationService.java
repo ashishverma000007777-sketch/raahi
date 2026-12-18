@@ -5,7 +5,6 @@ import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.Message;
-import com.google.firebase.messaging.Notification;
 import in.raahi.backend.entity.User;
 import in.raahi.backend.entity.UserNotification;
 import in.raahi.backend.repository.UserNotificationRepository;
@@ -15,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -42,12 +42,16 @@ public class NotificationService {
     public void send(User user, String title, String body, Map<String, String> data) {
         // Persist to the in-app inbox first so the unread badge reflects every notification
         // addressed to this user, even when they have no FCM token. Never throws to callers.
+        String savedNotificationId = null;
         try {
             UserNotification n = new UserNotification();
             n.setUser(user);
             n.setTitle(title);
             n.setBody(body);
-            inboxRepository.save(n);
+            UserNotification saved = inboxRepository.save(n);
+            if (saved != null && saved.getId() != null) {
+                savedNotificationId = saved.getId().toString();
+            }
         } catch (Exception e) {
             log.warn("Could not persist notification for user {}: {}", user.getId(), e.getMessage());
         }
@@ -62,13 +66,29 @@ public class NotificationService {
             return;
         }
 
-        // Asynchronously dispatch the FCM push so callers never block on external Google FCM latency
+        // Send as a high-priority data-only FCM message so Android always delivers it to
+        // RaahiFirebaseMessagingService.onMessageReceived() immediately upon receipt (even
+        // when backgrounded), enabling instant full-size popup display instead of waiting
+        // for a notification tray click.
+        final String notifId = savedNotificationId;
         CompletableFuture.runAsync(() -> {
             try {
+                AndroidConfig androidConfig = AndroidConfig.builder()
+                        .setPriority(AndroidConfig.Priority.HIGH)
+                        .setTtl(java.time.Duration.ofMinutes(30).toMillis())
+                        .build();
+
+                Map<String, String> payload = new HashMap<>();
+                if (data != null) payload.putAll(data);
+                payload.put("title", title != null ? title : "Raahi");
+                payload.put("body", body != null ? body : "");
+                if (notifId != null) payload.put("notificationId", notifId);
+                payload.putIfAbsent("type", "general_notification");
+
                 Message.Builder builder = Message.builder()
                         .setToken(token)
-                        .setNotification(Notification.builder().setTitle(title).setBody(body).build());
-                if (data != null) builder.putAllData(data);
+                        .setAndroidConfig(androidConfig)
+                        .putAllData(payload);
                 FirebaseMessaging.getInstance().send(builder.build());
             } catch (FirebaseMessagingException e) {
                 MessagingErrorCode errorCode = e.getMessagingErrorCode();

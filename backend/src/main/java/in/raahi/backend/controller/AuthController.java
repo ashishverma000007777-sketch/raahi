@@ -82,7 +82,30 @@ public class AuthController {
         String phone = decoded.getClaims() != null && decoded.getClaims().get("phone_number") != null
                 ? decoded.getClaims().get("phone_number").toString().trim() : null;
 
+        String rawDeviceId = (req.deviceId != null && !req.deviceId.isBlank())
+                ? req.deviceId
+                : (httpReq != null ? httpReq.getHeader("X-Device-Id") : null);
+        String cleanDeviceId = (rawDeviceId == null || rawDeviceId.isBlank())
+                ? null
+                : rawDeviceId.trim().toLowerCase();
+        if (cleanDeviceId != null && cleanDeviceId.length() > 128) {
+            throw ApiException.badRequest("INVALID_DEVICE_ID", "Device identifier exceeds maximum length");
+        }
+
         Optional<User> existingUser = findExistingUser(decoded.getUid(), phone);
+
+        if (cleanDeviceId != null) {
+            Optional<User> boundOwner = userRepository.findByBoundDeviceId(cleanDeviceId);
+            if (boundOwner != null && boundOwner.isPresent()) {
+                User bound = boundOwner.get();
+                if (existingUser.isEmpty() || !bound.getId().equals(existingUser.get().getId())) {
+                    throw ApiException.forbidden(
+                            "DEVICE_BOUND_TO_ANOTHER_ACCOUNT",
+                            "Only one Raahi account is allowed per phone. This phone is already registered to another account."
+                    );
+                }
+            }
+        }
 
         boolean isNewUser = existingUser.isEmpty()
                 || existingUser.get().getName() == null
@@ -116,6 +139,11 @@ public class AuthController {
                 changed = true;
             }
 
+            if (cleanDeviceId != null && (user.getBoundDeviceId() == null || user.getBoundDeviceId().isBlank())) {
+                user.setBoundDeviceId(cleanDeviceId);
+                changed = true;
+            }
+
             if (changed) {
                 user = userRepository.save(user);
             }
@@ -143,6 +171,9 @@ public class AuthController {
                 }
             }
             u.setRole(initialRole);
+            if (cleanDeviceId != null) {
+                u.setBoundDeviceId(cleanDeviceId);
+            }
             user = userRepository.save(u);
 
             if (initialRole == User.Role.DRIVER) {

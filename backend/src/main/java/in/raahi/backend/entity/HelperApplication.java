@@ -63,6 +63,7 @@ public class HelperApplication {
     @Column(name = "payout_bank_acct") private String payoutBankAcct;
     @Column(name = "payout_ifsc") private String payoutIfsc;
     @Column(name = "suspension_reason") private String suspensionReason;
+    @Column(name = "aadhaar_hash", length = 64) private String aadhaarHash;
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
@@ -116,4 +117,6 @@ public class HelperApplication {
     public void setPayoutIfsc(String v) { this.payoutIfsc = v; }
     public String getSuspensionReason() { return suspensionReason; }
     public void setSuspensionReason(String v) { this.suspensionReason = v; }
+    public String getAadhaarHash() { return aadhaarHash; }
+    public void setAadhaarHash(String v) { this.aadhaarHash = v; }
 }

@@ -17,6 +17,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByPhone(String phone);
     Optional<User> findByPhoneEndingWith(String suffix);
     java.util.List<User> findByPhoneIn(java.util.Collection<String> phones);
+    Optional<User> findByBoundDeviceId(String boundDeviceId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :id")
