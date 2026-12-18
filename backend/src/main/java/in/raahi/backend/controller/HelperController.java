@@ -46,6 +46,8 @@ public class HelperController {
     private final in.raahi.backend.service.AuditService audit;
     private final in.raahi.backend.service.AdminGuard adminGuard;
     private final DocumentVerificationProvider documentVerificationProvider;
+    @org.springframework.beans.factory.annotation.Value("${raahi.jwt.secret:raahi-preview-default-secret}")
+    private String previewSigningSecret = "raahi-preview-default-secret";
 
     @org.springframework.beans.factory.annotation.Autowired
     public HelperController(HelperApplicationRepository applicationRepository,
@@ -119,7 +121,35 @@ public class HelperController {
         res.aadhaarLast4 = result.aadhaarLast4();
         res.nameMatches = result.nameMatches();
         res.message = result.message();
+        res.previewToken = issuePreviewToken(user.getId(), docType, bytes, result);
         return ApiResponse.ok(res);
+    }
+
+    public ApiResponse<HelperApplicationDto> apply(
+            AuthenticatedUser principal,
+            String email,
+            Integer experienceYears,
+            String serviceArea,
+            String services,
+            String equipment,
+            String vehicleType,
+            String vehicleBrand,
+            String vehicleModel,
+            String vehicleVariant,
+            String vehicleReg,
+            Integer serviceRadiusKm,
+            String payoutUpi,
+            String payoutHolder,
+            String payoutBankAcct,
+            String payoutIfsc,
+            MultipartFile aadhaarFront,
+            MultipartFile aadhaarBack,
+            MultipartFile selfie
+    ) throws IOException {
+        return apply(principal, email, experienceYears, serviceArea, services, equipment,
+                vehicleType, vehicleBrand, vehicleModel, vehicleVariant, vehicleReg,
+                serviceRadiusKm, payoutUpi, payoutHolder, payoutBankAcct, payoutIfsc,
+                null, null, null, aadhaarFront, aadhaarBack, selfie);
     }
 
     @PostMapping(value = "/api/v1/helper/apply", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -141,6 +171,9 @@ public class HelperController {
             @RequestParam(required = false) String payoutHolder,
             @RequestParam(required = false) String payoutBankAcct,
             @RequestParam(required = false) String payoutIfsc,
+            @RequestParam(required = false) String aadhaarFrontToken,
+            @RequestParam(required = false) String aadhaarBackToken,
+            @RequestParam(required = false) String selfieToken,
             @RequestParam("aadhaarFront") MultipartFile aadhaarFront,
             @RequestParam("aadhaarBack") MultipartFile aadhaarBack,
             @RequestParam("selfie") MultipartFile selfie
@@ -195,15 +228,15 @@ public class HelperController {
         application.setReviewedAt(null);
         application.setReviewedBy(null);
 
-        VerifiedDoc frontVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.AADHAAR_FRONT, aadhaarFront);
-        VerifiedDoc backVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.AADHAAR_BACK, aadhaarBack);
+        VerifiedDoc frontVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.AADHAAR_FRONT, aadhaarFront, aadhaarFrontToken);
+        VerifiedDoc backVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.AADHAAR_BACK, aadhaarBack, aadhaarBackToken);
         application.setAadhaarFront(frontVerified.doc());
         application.setAadhaarBack(backVerified.doc());
         if (frontVerified.aadhaarHash() != null) {
             application.setAadhaarHash(frontVerified.aadhaarHash());
         }
         if (selfie != null && !selfie.isEmpty()) {
-            VerifiedDoc selfieVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.SELFIE, selfie);
+            VerifiedDoc selfieVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.SELFIE, selfie, selfieToken);
             application.setSelfie(selfieVerified.doc());
         }
 
@@ -534,7 +567,12 @@ public class HelperController {
         return result;
     }
 
-    private VerifiedDoc storeAndVerifyDocument(User user, VerificationDocument.DocType type, MultipartFile file) throws IOException {
+    private VerifiedDoc storeAndVerifyDocument(
+            User user,
+            VerificationDocument.DocType type,
+            MultipartFile file,
+            String previewToken
+    ) throws IOException {
         if (file.isEmpty()) {
             throw ApiException.badRequest("MISSING_DOCUMENT", type + " is required");
         }
@@ -544,7 +582,17 @@ public class HelperController {
 
         byte[] bytes = file.getBytes();
         String validatedContentType = detectAndValidateMimeType(type, bytes);
-        DocumentVerificationProvider.VerificationResult aiResult = verifyWithAiOrThrow(user, type, bytes, validatedContentType);
+        DocumentVerificationProvider.VerificationResult aiResult = verifyPreviewToken(user, type, bytes, previewToken);
+        if (aiResult == null) {
+            aiResult = verifyWithAiOrThrow(user, type, bytes, validatedContentType);
+        } else if (type == VerificationDocument.DocType.AADHAAR_FRONT && aiResult.aadhaarHash() != null) {
+            if (applicationRepository.existsByAadhaarHashAndUserIdNot(aiResult.aadhaarHash(), user.getId())) {
+                throw ApiException.conflict(
+                        "DUPLICATE_AADHAAR",
+                        "This Aadhaar card is already linked to another Raahi account. One person cannot create two accounts."
+                );
+            }
+        }
 
         VerificationDocument doc = new VerificationDocument();
         doc.setUser(user);
@@ -554,6 +602,80 @@ public class HelperController {
         doc.setAiStatus(aiResult.aiStatus());
         doc.setAiNote(aiResult.message());
         return new VerifiedDoc(documentRepository.save(doc), aiResult.aadhaarHash());
+    }
+
+    private String issuePreviewToken(
+            UUID userId,
+            VerificationDocument.DocType docType,
+            byte[] bytes,
+            DocumentVerificationProvider.VerificationResult result
+    ) {
+        try {
+            String imgHash = in.raahi.backend.ai.GeminiDocumentVerificationProvider.sha256Hex(
+                    java.util.Base64.getEncoder().encodeToString(bytes)
+            );
+            long exp = Instant.now().plusSeconds(1800).toEpochMilli();
+            String aadhaarHash = result.aadhaarHash() == null ? "" : result.aadhaarHash();
+            String aiStatus = result.aiStatus() == null ? "LIKELY_UNMODIFIED" : result.aiStatus().name();
+            String payload = userId + "|" + docType.name() + "|" + imgHash + "|" + aadhaarHash + "|" + aiStatus + "|" + exp;
+            String sig = hmacSha256Hex(payload);
+            return java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString((payload + "|" + sig).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private DocumentVerificationProvider.VerificationResult verifyPreviewToken(
+            User user,
+            VerificationDocument.DocType docType,
+            byte[] bytes,
+            String token
+    ) {
+        if (token == null || token.isBlank()) return null;
+        try {
+            String decoded = new String(java.util.Base64.getUrlDecoder().decode(token.trim()), java.nio.charset.StandardCharsets.UTF_8);
+            String[] parts = decoded.split("\\|", -1);
+            if (parts.length != 7) return null;
+            if (!user.getId().toString().equals(parts[0])) return null;
+            if (!docType.name().equals(parts[1])) return null;
+            String expectedImgHash = in.raahi.backend.ai.GeminiDocumentVerificationProvider.sha256Hex(
+                    java.util.Base64.getEncoder().encodeToString(bytes)
+            );
+            if (!java.security.MessageDigest.isEqual(
+                    expectedImgHash.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    parts[2].getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                return null;
+            }
+            long exp = Long.parseLong(parts[5]);
+            if (Instant.now().toEpochMilli() > exp) return null;
+            String payload = parts[0] + "|" + parts[1] + "|" + parts[2] + "|" + parts[3] + "|" + parts[4] + "|" + parts[5];
+            String expectedSig = hmacSha256Hex(payload);
+            if (!java.security.MessageDigest.isEqual(
+                    expectedSig.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    parts[6].getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                return null;
+            }
+            String aadhaarHash = parts[3].isBlank() ? null : parts[3];
+            VerificationDocument.AiStatus status = VerificationDocument.AiStatus.valueOf(parts[4]);
+            return new DocumentVerificationProvider.VerificationResult(
+                    true, docType.name(), user.getName(), null, aadhaarHash, true, status, "Pre-verified by AI"
+            );
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String hmacSha256Hex(String payload) throws Exception {
+        String key = (previewSigningSecret == null || previewSigningSecret.isBlank())
+                ? "raahi-preview-default-secret"
+                : previewSigningSecret;
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] raw = mac.doFinal(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        StringBuilder sb = new StringBuilder(raw.length * 2);
+        for (byte b : raw) sb.append(String.format("%02x", b));
+        return sb.toString();
     }
 
     private String detectAndValidateMimeType(VerificationDocument.DocType type, byte[] bytes) {

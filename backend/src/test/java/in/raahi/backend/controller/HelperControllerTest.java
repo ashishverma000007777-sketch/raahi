@@ -541,11 +541,57 @@ class HelperControllerTest {
         assertEquals(HttpStatus.CONFLICT, dupEx.status);
         assertEquals("DUPLICATE_AADHAAR", dupEx.code);
 
-        // 4. Unique valid Aadhaar passes
+        // 4. Unique valid Aadhaar passes and issues previewToken
         when(applicationRepository.existsByAadhaarHashAndUserIdNot("hash123", ownerId)).thenReturn(false);
         var okRes = controller.verifyDocumentPreview(principal, "AADHAAR_FRONT", file);
         assertTrue(okRes.success);
         assertTrue(okRes.data.valid);
         assertEquals("9012", okRes.data.aadhaarLast4);
+        assertNotNull(okRes.data.previewToken);
+
+        // 5. Using the issued previewToken on apply skips duplicate AI calls while still enforcing uniqueness
+        when(applicationRepository.findByUserId(ownerId)).thenReturn(Optional.empty());
+        when(documentRepository.save(any(VerificationDocument.class))).thenAnswer(inv -> {
+            VerificationDocument d = inv.getArgument(0);
+            d.setId(UUID.randomUUID());
+            return d;
+        });
+        when(applicationRepository.save(any(HelperApplication.class))).thenAnswer(inv -> {
+            HelperApplication a = inv.getArgument(0);
+            a.setId(UUID.randomUUID());
+            return a;
+        });
+
+        var backRes = controller.verifyDocumentPreview(principal, "AADHAAR_BACK", file);
+        var selfieRes = controller.verifyDocumentPreview(principal, "SELFIE", file);
+
+        clearInvocations(documentVerificationProvider);
+
+        var applyRes = controller.apply(
+                principal,
+                "owner@raahi.in",
+                3,
+                "Mohali",
+                "PUNCTURE",
+                "Jack",
+                "CAR",
+                "Hyundai",
+                "Creta",
+                "SX",
+                "PB65AB1234",
+                15,
+                "owner@okicici",
+                null,
+                null,
+                null,
+                okRes.data.previewToken,
+                backRes.data.previewToken,
+                selfieRes.data.previewToken,
+                file,
+                file,
+                file
+        );
+        assertTrue(applyRes.success);
+        verifyNoInteractions(documentVerificationProvider);
     }
 }

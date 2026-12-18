@@ -100,6 +100,7 @@ public class HelperDtos {
         public String aadhaarLast4;
         public boolean nameMatches;
         public String message;
+        public String previewToken;
     }
 
     public static class RejectRequest {

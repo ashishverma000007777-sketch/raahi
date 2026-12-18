@@ -55,8 +55,8 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         this.hashSalt = (hashSalt == null || hashSalt.isBlank()) ? "raahi-aadhaar-default-salt" : hashSalt;
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(5000);
-        factory.setReadTimeout(20000);
+        factory.setConnectTimeout(8000);
+        factory.setReadTimeout(30000);
         this.restTemplate = new RestTemplate(factory);
     }
 
@@ -168,13 +168,14 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
 
     private List<String> candidateModels() {
         List<String> list = new ArrayList<>();
-        if (model != null && !model.isBlank() && !"gemini-1.5-flash".equalsIgnoreCase(model)) {
-            list.add(model);
+        // Always try fastest non-thinking vision models first for instant KYC response
+        for (String fast : List.of("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash")) {
+            list.add(fast);
         }
-        for (String fallback : List.of("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash")) {
-            if (!list.contains(fallback)) {
-                list.add(fallback);
-            }
+        if (model != null && !model.isBlank()
+                && !"gemini-1.5-flash".equalsIgnoreCase(model)
+                && !list.contains(model)) {
+            list.add(model);
         }
         return list;
     }
@@ -402,48 +403,18 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
 
     private static String buildPrompt(VerificationDocument.DocType docType) {
         return switch (docType) {
-            case AADHAAR_FRONT -> """
-                You are an Indian KYC verification inspector. Examine this image strictly.
-                Determine if this image is a genuine photo/scan of the FRONT side of an Indian Aadhaar Card (issued by UIDAI, showing Government of India / Aadhaar logo, cardholder photo, name, DOB/YOB, gender, and 12-digit Aadhaar number).
-                Reject if it is a random object, scenery, selfie, meme, blank page, PAN card, driving licence, Aadhaar BACK side, or clearly tampered/fake text.
-                Return strictly valid JSON with keys:
-                {
-                  "isTargetDocument": boolean,
-                  "detectedType": "AADHAAR_FRONT" | "AADHAAR_BACK" | "SELFIE" | "PAN_CARD" | "DRIVING_LICENCE" | "OTHER_ID" | "RANDOM_PHOTO" | "UNREADABLE",
-                  "extractedName": string or null,
-                  "aadhaarNumber": "12 digits without spaces" or null,
-                  "isTamperedOrScreenshot": boolean,
-                  "reason": "short explanation"
-                }
-                """;
-            case AADHAAR_BACK -> """
-                You are an Indian KYC verification inspector. Examine this image strictly.
-                Determine if this image is the BACK side of an Indian Aadhaar Card (showing residential address, UIDAI QR code, and/or 12-digit Aadhaar number).
-                Reject if it is the Aadhaar front side, another ID card, a selfie, or a random/unreadable photo.
-                Return strictly valid JSON with keys:
-                {
-                  "isTargetDocument": boolean,
-                  "detectedType": "AADHAAR_BACK" | "AADHAAR_FRONT" | "SELFIE" | "PAN_CARD" | "OTHER_ID" | "RANDOM_PHOTO" | "UNREADABLE",
-                  "extractedName": null,
-                  "aadhaarNumber": null,
-                  "isTamperedOrScreenshot": boolean,
-                  "reason": "short explanation"
-                }
-                """;
-            case SELFIE -> """
-                You are a KYC verification inspector. Examine this image strictly.
-                Determine if this image is a clear face photo / selfie of a real person looking toward the camera.
-                Reject if it is an ID card, cartoon, landscape, blank screen, or obstructed/no-face image.
-                Return strictly valid JSON with keys:
-                {
-                  "isTargetDocument": boolean,
-                  "detectedType": "SELFIE" | "AADHAAR_FRONT" | "AADHAAR_BACK" | "RANDOM_PHOTO" | "UNREADABLE",
-                  "extractedName": null,
-                  "aadhaarNumber": null,
-                  "isTamperedOrScreenshot": boolean,
-                  "reason": "short explanation"
-                }
-                """;
+            case AADHAAR_FRONT ->
+                "Strict KYC check. Is this the FRONT of an Indian Aadhaar Card (UIDAI, photo, name, 12-digit number)? " +
+                "Reject selfies, screenshots, other IDs, or non-Aadhaar photos. " +
+                "Return JSON: {\"isTargetDocument\":boolean,\"detectedType\":\"AADHAAR_FRONT\"|\"AADHAAR_BACK\"|\"SELFIE\"|\"PAN_CARD\"|\"DRIVING_LICENCE\"|\"OTHER_ID\"|\"RANDOM_PHOTO\"|\"UNREADABLE\",\"extractedName\":string|null,\"aadhaarNumber\":\"12 digits\"|null,\"isTamperedOrScreenshot\":boolean,\"reason\":string}";
+            case AADHAAR_BACK ->
+                "Strict KYC check. Is this the BACK of an Indian Aadhaar Card (address, QR code)? " +
+                "Reject front side, selfies, screenshots, or non-Aadhaar photos. " +
+                "Return JSON: {\"isTargetDocument\":boolean,\"detectedType\":\"AADHAAR_BACK\"|\"AADHAAR_FRONT\"|\"SELFIE\"|\"OTHER_ID\"|\"RANDOM_PHOTO\"|\"UNREADABLE\",\"extractedName\":null,\"aadhaarNumber\":null,\"isTamperedOrScreenshot\":boolean,\"reason\":string}";
+            case SELFIE ->
+                "Strict KYC check. Is this a clear live face selfie of a real person? " +
+                "Reject ID cards, cartoons, screens, or obstructed faces. " +
+                "Return JSON: {\"isTargetDocument\":boolean,\"detectedType\":\"SELFIE\"|\"AADHAAR_FRONT\"|\"AADHAAR_BACK\"|\"RANDOM_PHOTO\"|\"UNREADABLE\",\"extractedName\":null,\"aadhaarNumber\":null,\"isTamperedOrScreenshot\":boolean,\"reason\":string}";
         };
     }
 
