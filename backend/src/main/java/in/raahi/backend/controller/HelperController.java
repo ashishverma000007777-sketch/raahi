@@ -236,8 +236,8 @@ public class HelperController {
             application.setAadhaarHash(frontVerified.aadhaarHash());
         }
         if (selfie != null && !selfie.isEmpty()) {
-            VerifiedDoc selfieVerified = storeAndVerifyDocument(user, VerificationDocument.DocType.SELFIE, selfie, selfieToken);
-            application.setSelfie(selfieVerified.doc());
+            VerifiedDoc selfieSaved = storeSelfieWithoutAi(user, selfie);
+            application.setSelfie(selfieSaved.doc());
         }
 
         application = applicationRepository.save(application);
@@ -565,6 +565,22 @@ public class HelperController {
             }
         }
         return result;
+    }
+
+    private VerifiedDoc storeSelfieWithoutAi(User user, MultipartFile file) throws IOException {
+        if (file.getSize() > MAX_DOC_BYTES) {
+            throw ApiException.badRequest("DOCUMENT_TOO_LARGE", "SELFIE exceeds the 8MB limit");
+        }
+        byte[] bytes = file.getBytes();
+        String validatedContentType = detectAndValidateMimeType(VerificationDocument.DocType.SELFIE, bytes);
+        VerificationDocument doc = new VerificationDocument();
+        doc.setUser(user);
+        doc.setDocType(VerificationDocument.DocType.SELFIE);
+        doc.setContent(bytes);
+        doc.setContentType(validatedContentType);
+        doc.setAiStatus(VerificationDocument.AiStatus.LIKELY_UNMODIFIED);
+        doc.setAiNote("Live camera selfie");
+        return new VerifiedDoc(documentRepository.save(doc), null);
     }
 
     private VerifiedDoc storeAndVerifyDocument(

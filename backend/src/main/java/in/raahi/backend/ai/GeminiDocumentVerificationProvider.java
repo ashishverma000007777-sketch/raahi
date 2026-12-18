@@ -15,8 +15,13 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -39,6 +44,7 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
     private final String endpoint;
     private final String hashSalt;
     private final RestTemplate restTemplate;
+    private final HttpClient httpClient;
 
     @Autowired
     public GeminiDocumentVerificationProvider(
@@ -53,11 +59,11 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         this.apiVersion = GeminiAiMechanicProvider.sanitizeApiVersion(apiVersion);
         this.endpoint = GeminiAiMechanicProvider.sanitizeEndpoint(endpoint);
         this.hashSalt = (hashSalt == null || hashSalt.isBlank()) ? "raahi-aadhaar-default-salt" : hashSalt;
-        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
-                new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(8000);
-        factory.setReadTimeout(30000);
-        this.restTemplate = new RestTemplate(factory);
+        this.restTemplate = null;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .version(HttpClient.Version.HTTP_2)
+                .build();
     }
 
     public GeminiDocumentVerificationProvider(
@@ -74,6 +80,7 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         this.endpoint = GeminiAiMechanicProvider.sanitizeEndpoint(endpoint);
         this.hashSalt = (hashSalt == null || hashSalt.isBlank()) ? "raahi-aadhaar-default-salt" : hashSalt;
         this.restTemplate = restTemplate;
+        this.httpClient = null;
     }
 
     public boolean isConfigured() {
@@ -110,16 +117,18 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         List<String> candidates = candidateModels();
         Integer lastHttpStatus = null;
         String lastFailureKind = null;
+        String lastFailureDetail = null;
 
         for (String candidateModel : candidates) {
             String url = endpoint + "/" + apiVersion + "/models/" + candidateModel + ":generateContent";
             Map<String, Object> body = buildRequestBody(candidateModel, prompt, contentType, base64, true);
             try {
-                JsonNode response = restTemplate.postForObject(url, new HttpEntity<>(body, headers), JsonNode.class);
+                JsonNode response = postGeminiJson(url, body, headers);
                 String rawJson = extractTextFromGeminiResponse(response);
                 if (rawJson == null || rawJson.isBlank()) {
                     log.warn("Gemini model {} returned empty text for {}", candidateModel, docType);
                     lastFailureKind = "empty_response";
+                    lastFailureDetail = candidateModel + " returned empty output";
                     continue;
                 }
                 return evaluateAiJson(docType, rawJson, expectedProfileName);
@@ -127,16 +136,16 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
                 int status = e.getStatusCode().value();
                 if (!"timeout".equals(lastFailureKind)) {
                     lastHttpStatus = status;
+                    lastFailureDetail = candidateModel + " HTTP " + status;
                 }
                 String errBody = e.getResponseBodyAsString();
                 log.warn("Gemini model {} returned HTTP {} for {}: {}",
                         candidateModel, status, docType,
                         errBody != null ? errBody.substring(0, Math.min(300, errBody.length())) : e.getMessage());
                 if (status == 400) {
-                    // Retry same model once without responseMimeType/thinkingConfig in case rejected
                     try {
                         Map<String, Object> plainBody = buildRequestBody(candidateModel, prompt, contentType, base64, false);
-                        JsonNode retryResp = restTemplate.postForObject(url, new HttpEntity<>(plainBody, headers), JsonNode.class);
+                        JsonNode retryResp = postGeminiJson(url, plainBody, headers);
                         String retryText = extractTextFromGeminiResponse(retryResp);
                         if (retryText != null && !retryText.isBlank()) {
                             return evaluateAiJson(docType, retryText, expectedProfileName);
@@ -150,15 +159,17 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
                 }
             } catch (ResourceAccessException e) {
                 lastFailureKind = "timeout";
+                lastFailureDetail = candidateModel + ": " + (e.getMessage() != null ? e.getMessage() : "timeout");
                 log.warn("Gemini model {} network/timeout failure for {}: {}", candidateModel, docType, e.getMessage());
             } catch (Exception e) {
                 lastFailureKind = "error";
+                lastFailureDetail = candidateModel + ": " + e.getClass().getSimpleName();
                 log.warn("Gemini model {} unexpected failure for {}: {}", candidateModel, docType, e.getMessage());
             }
         }
 
         if ("timeout".equals(lastFailureKind)) {
-            return unavailableResult("AI document verification timed out. Please upload a clearer photo and try again.");
+            return unavailableResult("AI server connection timed out (" + lastFailureDetail + "). Please tap Retry.");
         }
         if (lastHttpStatus != null) {
             return unavailableResult("AI document verification temporarily unavailable (HTTP " + lastHttpStatus + "). Please try again.");
@@ -166,10 +177,44 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         return unavailableResult("AI document verification is temporarily unavailable. Please try again.");
     }
 
+    private JsonNode postGeminiJson(String url, Map<String, Object> body, HttpHeaders headers) throws Exception {
+        if (restTemplate != null) {
+            return restTemplate.postForObject(url, new HttpEntity<>(body, headers), JsonNode.class);
+        }
+        String jsonBody = MAPPER.writeValueAsString(body);
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(35))
+                .header("Content-Type", "application/json")
+                .header("x-goog-api-key", apiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> resp;
+        try {
+            resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (java.net.http.HttpTimeoutException | java.net.ConnectException | java.net.UnknownHostException e) {
+            throw new ResourceAccessException(e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+        } catch (java.io.IOException e) {
+            throw new ResourceAccessException(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(), e);
+        }
+        int code = resp.statusCode();
+        if (code >= 400) {
+            byte[] errBytes = resp.body() != null ? resp.body().getBytes(StandardCharsets.UTF_8) : new byte[0];
+            throw org.springframework.web.client.HttpClientErrorException.create(
+                    org.springframework.http.HttpStatusCode.valueOf(code),
+                    "HTTP " + code,
+                    HttpHeaders.EMPTY,
+                    errBytes,
+                    StandardCharsets.UTF_8
+            );
+        }
+        return MAPPER.readTree(resp.body());
+    }
+
     private List<String> candidateModels() {
         List<String> list = new ArrayList<>();
-        // Always try fastest non-thinking vision models first for instant KYC response
-        for (String fast : List.of("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash")) {
+        // Fastest non-thinking vision models first for instant KYC response
+        for (String fast : List.of("gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash")) {
             list.add(fast);
         }
         if (model != null && !model.isBlank()
