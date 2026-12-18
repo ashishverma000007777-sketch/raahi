@@ -2,7 +2,9 @@ package `in`.raahi.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
@@ -87,6 +89,7 @@ internal object Routes {
     const val PHONE_LOGIN = "phone_login"
     const val OTP = "otp"
     const val PROFILE_SETUP = "profile_setup"
+    const val VEHICLE_ONBOARDING = "vehicle_onboarding"
     const val PERMISSION_ONBOARDING = "permission_onboarding"
     const val PROFILE_EDIT = "profile_edit"
     const val PROFILE = "profile"
@@ -159,6 +162,7 @@ class AuthGateViewModel @Inject constructor(
     val tokens: TokenManager,
     private val authRepository: `in`.raahi.app.data.AuthRepository,
     val incomingJobAlertManager: `in`.raahi.app.data.IncomingJobAlertManager,
+    val popupManager: `in`.raahi.app.data.InAppNotificationPopupManager,
 ) : ViewModel() {
 
     fun isAuthenticated(): Boolean = !tokens.getCachedToken().isNullOrBlank()
@@ -169,6 +173,7 @@ class AuthGateViewModel @Inject constructor(
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var incomingJobAlertManager: `in`.raahi.app.data.IncomingJobAlertManager
+    @Inject lateinit var popupManager: `in`.raahi.app.data.InAppNotificationPopupManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The manifest theme (Theme.Raahi.Splash) exists only to paint the splash's near-black
@@ -176,6 +181,16 @@ class MainActivity : ComponentActivity() {
         // everything after the splash looks exactly as before.
         setTheme(R.style.Theme_Raahi)
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+        )
 
         // Ensure activity can show over lock screen and turn the screen on for high-priority incoming alerts
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
@@ -210,6 +225,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        popupManager.isAppInForeground = true
+    }
+
+    override fun onStop() {
+        popupManager.isAppInForeground = false
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -235,9 +260,24 @@ class MainActivity : ComponentActivity() {
         val type = intent.getStringExtra("type")
         val tripId = intent.getStringExtra("tripId")
         val route = intent.getStringExtra("route")
+        val popupTitle = intent.getStringExtra(`in`.raahi.app.push.NotificationPopupActivity.EXTRA_TITLE)
+            ?: intent.getStringExtra("title")
+        val popupBody = intent.getStringExtra(`in`.raahi.app.push.NotificationPopupActivity.EXTRA_BODY)
+            ?: intent.getStringExtra("body")
         android.util.Log.d("RAAHI_INCOMING_ALERT", "MainActivity.handleIncomingIntent: jobId=$jobId, type=$type, tripId=$tripId, route=$route, showDriving=$showDriving")
         if (!jobId.isNullOrBlank() && (type == "incoming_request" || type == "job_new_request")) {
             incomingJobAlertManager.fetchAndTrigger(jobId)
+        } else if (!popupTitle.isNullOrBlank() && !popupBody.isNullOrBlank()) {
+            val map = buildMap {
+                type?.let { put("type", it) }
+                tripId?.let { put("tripId", it) }
+                jobId?.let { put("jobId", it) }
+                route?.let { put("route", it) }
+            }
+            popupManager.showOnReceipt(
+                `in`.raahi.app.push.RaahiNotifications.toPopupData(popupTitle, popupBody, map),
+                launchPopupActivityIfBackground = false
+            )
         } else if (!tripId.isNullOrBlank()) {
             pendingNavigationRoute = Routes.intercityDetail(tripId)
         } else if (!route.isNullOrBlank()) {
@@ -260,9 +300,9 @@ private fun RaahiRoot(
     pendingDrivingDetectionId: String? = null,
     onDrivingDetectionHandled: () -> Unit = {},
 ) {
-    var splashDone by rememberSaveable { mutableStateOf(pendingDrivingDetectionId != null) }
-    LaunchedEffect(pendingDrivingDetectionId) {
-        if (pendingDrivingDetectionId != null) {
+    var splashDone by rememberSaveable { mutableStateOf(pendingDrivingDetectionId != null || pendingRoute != null) }
+    LaunchedEffect(pendingDrivingDetectionId, pendingRoute) {
+        if (pendingDrivingDetectionId != null || pendingRoute != null) {
             splashDone = true
         }
     }
@@ -335,6 +375,7 @@ fun RaahiNavHost(
     }
 
     val incomingJob by gate.incomingJobAlertManager.incomingJob.collectAsState()
+    val activePopup by gate.popupManager.activePopup.collectAsState()
     val alertScope = rememberCoroutineScope()
 
     incomingJob?.let { job ->
@@ -354,6 +395,22 @@ fun RaahiNavHost(
                 }
             }
         )
+    }
+
+    if (authenticated && incomingJob == null) {
+        activePopup?.let { popup ->
+            `in`.raahi.app.ui.components.RaahiNotificationFullScreenPopup(
+                popup = popup,
+                onPrimaryAction = {
+                    val route = popup.route
+                    gate.popupManager.dismissCurrent()
+                    if (!route.isNullOrBlank()) {
+                        navController.navigate(route) { launchSingleTop = true }
+                    }
+                },
+                onDismiss = { gate.popupManager.dismissCurrent() }
+            )
+        }
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -395,8 +452,13 @@ fun RaahiNavHost(
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && activeDrivingDetectionId == null) {
-                activeDrivingDetectionId = `in`.raahi.app.data.DrivingTrackingService.getPendingDetectionId(context)
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (authenticated) {
+                    `in`.raahi.app.data.AutoDriveCoordinator.ensureMonitoringActive(context, fromForeground = true)
+                }
+                if (activeDrivingDetectionId == null) {
+                    activeDrivingDetectionId = `in`.raahi.app.data.DrivingTrackingService.getPendingDetectionId(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -482,8 +544,22 @@ fun RaahiNavHost(
         composable(Routes.PROFILE_SETUP) {
             ProfileSetupScreen(
                 onDone = {
-                    navController.navigate(Routes.PERMISSION_ONBOARDING) { popUpTo(0) { inclusive = true } }
+                    navController.navigate(Routes.VEHICLE_ONBOARDING) {
+                        popUpTo(Routes.PROFILE_SETUP) { inclusive = true }
+                    }
                 }
+            )
+        }
+
+        composable(Routes.VEHICLE_ONBOARDING) {
+            VehicleSetupScreen(
+                isOnboarding = true,
+                onBack = null,
+                onDone = {
+                    navController.navigate(Routes.PERMISSION_ONBOARDING) {
+                        popUpTo(Routes.VEHICLE_ONBOARDING) { inclusive = true }
+                    }
+                },
             )
         }
 

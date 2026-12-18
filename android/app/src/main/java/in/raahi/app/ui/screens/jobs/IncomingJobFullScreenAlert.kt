@@ -71,21 +71,9 @@ fun IncomingJobFullScreenAlert(
         val context = LocalContext.current
         val lifecycleOwner = LocalLifecycleOwner.current
 
-        // Pulsing glow animation for the urgent header badge
-        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-        val pulseAlpha by infiniteTransition.animateFloat(
-            initialValue = 0.4f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "pulseAlpha"
-        )
-
         Surface(
             modifier = modifier.fillMaxSize(),
-            color = Color(0xFF0F172A) // Deep modern navy
+            color = RaahiBg.copy(alpha = 0.97f)
         ) {
             Column(
                 modifier = Modifier
@@ -103,24 +91,23 @@ fun IncomingJobFullScreenAlert(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(RaahiOrange.copy(alpha = 0.18f))
-                            .border(1.dp, RaahiOrange.copy(alpha = pulseAlpha), RoundedCornerShape(20.dp))
+                            .background(RaahiOrange.copy(alpha = 0.14f))
+                            .border(1.dp, RaahiOrange.copy(alpha = 0.40f), RoundedCornerShape(20.dp))
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
                                     .background(RaahiOrange)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "NEW ROADSIDE REQUEST",
+                                text = "Roadside Request",
                                 color = RaahiOrange,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
                             )
                         }
                     }
@@ -130,12 +117,13 @@ fun IncomingJobFullScreenAlert(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF1E293B))
+                            .background(RaahiGlass)
+                            .border(1.dp, RaahiBorderSoft, CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = Color(0xFF94A3B8),
+                            tint = RaahiTextDim,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -153,8 +141,8 @@ fun IncomingJobFullScreenAlert(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155))
+                        colors = CardDefaults.cardColors(containerColor = RaahiGlass),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, RaahiBorderSoft)
                     ) {
                         Row(
                             modifier = Modifier
@@ -168,7 +156,7 @@ fun IncomingJobFullScreenAlert(
                                     text = "OFFERED REWARD",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF94A3B8),
+                                    color = RaahiTextFaint,
                                     letterSpacing = 0.8.sp
                                 )
                                 Spacer(Modifier.height(4.dp))
@@ -176,12 +164,12 @@ fun IncomingJobFullScreenAlert(
                                     text = "₹${job.rewardAmount.toInt()}",
                                     fontSize = 34.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = RaahiHudCyan
+                                    color = RaahiGreen
                                 )
                                 Text(
                                     text = "Direct cash / UPI payout",
                                     fontSize = 12.sp,
-                                    color = Color(0xFF64748B)
+                                    color = RaahiTextDim
                                 )
                             }
 
@@ -189,13 +177,13 @@ fun IncomingJobFullScreenAlert(
                                 modifier = Modifier
                                     .size(54.dp)
                                     .clip(CircleShape)
-                                    .background(RaahiHudCyan.copy(alpha = 0.15f)),
+                                    .background(RaahiGreen.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Payments,
                                     contentDescription = "Reward",
-                                    tint = RaahiHudCyan,
+                                    tint = RaahiGreen,
                                     modifier = Modifier.size(28.dp)
                                 )
                             }
@@ -206,8 +194,8 @@ fun IncomingJobFullScreenAlert(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155))
+                        colors = CardDefaults.cardColors(containerColor = RaahiGlass),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, RaahiBorderSoft)
                     ) {
                         Column(
                             modifier = Modifier
@@ -235,12 +223,12 @@ fun IncomingJobFullScreenAlert(
                                         text = job.problemType.replace("_", " ").uppercase(),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 15.sp,
-                                        color = Color.White
+                                        color = RaahiText
                                     )
                                     Text(
                                         text = "Requested by ${job.requesterName?.ifBlank { "Motorist" } ?: "Motorist"}",
                                         fontSize = 12.sp,
-                                        color = Color(0xFF94A3B8)
+                                        color = RaahiTextDim
                                     )
                                 }
                             }
@@ -251,13 +239,13 @@ fun IncomingJobFullScreenAlert(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF0F172A))
+                                        .background(RaahiGlassStrong)
                                         .padding(12.dp)
                                 ) {
                                     Text(
                                         text = job.problemDesc,
                                         fontSize = 13.sp,
-                                        color = Color(0xFFE2E8F0),
+                                        color = RaahiText,
                                         lineHeight = 18.sp
                                     )
                                 }
@@ -274,8 +262,8 @@ fun IncomingJobFullScreenAlert(
                         Card(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155))
+                            colors = CardDefaults.cardColors(containerColor = RaahiGlass),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, RaahiBorderSoft)
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -285,7 +273,7 @@ fun IncomingJobFullScreenAlert(
                                     Icon(
                                         imageVector = Icons.Default.NearMe,
                                         contentDescription = "Distance",
-                                        tint = RaahiCyan,
+                                        tint = RaahiOrange,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
@@ -293,19 +281,19 @@ fun IncomingJobFullScreenAlert(
                                         text = "DISTANCE",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF94A3B8)
+                                        color = RaahiTextFaint
                                     )
                                 }
                                 Text(
                                     text = job.distanceKm?.let { "${"%.1f".format(it)} km" } ?: "Nearby",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = RaahiText
                                 )
                                 Text(
                                     text = "Estimated travel",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF64748B)
+                                    color = RaahiTextDim
                                 )
                             }
                         }
@@ -314,8 +302,8 @@ fun IncomingJobFullScreenAlert(
                         Card(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155))
+                            colors = CardDefaults.cardColors(containerColor = RaahiGlass),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, RaahiBorderSoft)
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -333,7 +321,7 @@ fun IncomingJobFullScreenAlert(
                                         text = "ELIGIBLE HELPERS",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF94A3B8)
+                                        color = RaahiTextFaint
                                     )
                                 }
                                 val count = job.nearbyHelperCount ?: 1
@@ -341,12 +329,12 @@ fun IncomingJobFullScreenAlert(
                                     text = "$count notified",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = RaahiText
                                 )
                                 Text(
                                     text = if (count > 1) "First to accept gets job" else "Direct request to you",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF64748B),
+                                    color = RaahiTextDim,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -360,7 +348,7 @@ fun IncomingJobFullScreenAlert(
                             .fillMaxWidth()
                             .height(140.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, Color(0xFF334155), RoundedCornerShape(16.dp))
+                            .border(1.dp, RaahiBorderSoft, RoundedCornerShape(16.dp))
                     ) {
                         val customerLatLng = remember(job.lat, job.lng) { LatLng(job.lat, job.lng) }
                         val mapView = remember {

@@ -8,6 +8,7 @@ import com.google.firebase.auth.PhoneAuthProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import `in`.raahi.app.data.AuthRepository
 import `in`.raahi.app.data.PhoneAuthEvent
+import `in`.raahi.app.network.toUserFriendlyMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +47,10 @@ class AuthViewModel @Inject constructor(
             )
             return
         }
+        authRepository.checkPhoneAllowedOnDevice(digits)?.let { deviceLockError ->
+            _state.value = AuthUiState.Error(deviceLockError, AuthUiState.EnteringPhone)
+            return
+        }
         val e164 = "+91$digits"
         _state.value = AuthUiState.SendingOtp
 
@@ -64,7 +69,7 @@ class AuthViewModel @Inject constructor(
                                 .onSuccess { _state.value = AuthUiState.SignedIn(it.isNewUser) }
                                 .onFailure {
                                     _state.value = AuthUiState.Error(
-                                        it.message ?: "Sign-in failed. Please try again.",
+                                        it.toUserFriendlyMessage("Sign-in failed. Please try again."),
                                         AuthUiState.EnteringPhone
                                     )
                                 }
@@ -102,7 +107,7 @@ class AuthViewModel @Inject constructor(
                     val message = if (e is FirebaseAuthInvalidCredentialsException)
                         "Invalid OTP. Please check the code and try again."
                     else
-                        e.message ?: "Verification failed. Please try again."
+                        e.toUserFriendlyMessage("Verification failed. Please try again.")
                     _state.value = AuthUiState.Error(message, AuthUiState.OtpSent(verificationId, phone))
                 }
         }

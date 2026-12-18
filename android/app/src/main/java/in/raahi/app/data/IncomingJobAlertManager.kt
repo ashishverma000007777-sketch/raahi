@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,6 +38,7 @@ class IncomingJobAlertManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val webSocketClient: RaahiWebSocketClient,
     private val jobsRepository: JobsRepository,
+    private val popupManager: InAppNotificationPopupManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val _incomingJob = MutableStateFlow<JobDto?>(null)
@@ -55,7 +57,7 @@ class IncomingJobAlertManager @Inject constructor(
 
     companion object {
         const val TAG = "RAAHI_INCOMING_ALERT"
-        const val CHANNEL_ID = "raahi_incoming_requests_v2"
+        const val CHANNEL_ID = "raahi_incoming_requests_v3"
         const val CHANNEL_NAME = "Incoming Roadside Requests"
         const val NOTIFICATION_ID = 9001
     }
@@ -77,6 +79,13 @@ class IncomingJobAlertManager @Inject constructor(
                 vibrationPattern = longArrayOf(0, 800, 400, 800, 400)
                 setBypassDnd(true)
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                setSound(
+                    `in`.raahi.app.push.RaahiNotificationSounds.roadsideHelpUri(context),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
             }
             notificationManager.createNotificationChannel(channel)
             Log.d(TAG, "Notification channel created: id=$CHANNEL_ID, importance=${channel.importance}")
@@ -97,6 +106,30 @@ class IncomingJobAlertManager @Inject constructor(
                             Log.d(TAG, "Dismissing alert because active job ${event.jobId} is no longer PENDING (status=${event.status})")
                             dismissAlert(event.jobId)
                         }
+                    }
+                    is WsEvent.SosNearbyAlert -> {
+                        popupManager.showOnReceipt(
+                            RaahiNotificationPopupData(
+                                id = "sos:${event.sosId}",
+                                category = NotificationPopupCategory.SOS_ALERT,
+                                title = "Emergency SOS Nearby",
+                                body = "A nearby motorist triggered an SOS alert. Tap to view location and respond.",
+                                route = "sos",
+                                actionLabel = "Open SOS",
+                            )
+                        )
+                    }
+                    is WsEvent.IntercityNewTrip -> {
+                        popupManager.showOnReceipt(
+                            RaahiNotificationPopupData(
+                                id = "intercity:${event.tripId}",
+                                category = NotificationPopupCategory.INTERCITY_TRIP,
+                                title = event.title,
+                                body = event.body,
+                                route = if (event.tripId.isNotBlank()) "intercity_detail/${event.tripId}" else "intercity_marketplace",
+                                actionLabel = "View Trip",
+                            )
+                        )
                     }
                     else -> {}
                 }
@@ -156,6 +189,17 @@ class IncomingJobAlertManager @Inject constructor(
         _incomingJob.value = job
         startRingtoneAndVibration()
         postNotification(job)
+        val canDirectLaunch = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Settings.canDrawOverlays(context)
+        if (!popupManager.isAppInForeground && canDirectLaunch) {
+            runCatching {
+                val directIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("jobId", job.id)
+                    putExtra("type", "incoming_request")
+                }
+                context.startActivity(directIntent)
+            }
+        }
     }
 
     fun dismissAlert(jobId: String? = null) {
@@ -197,7 +241,19 @@ class IncomingJobAlertManager @Inject constructor(
     }
 
     private fun startRingtone() {
-        // 1. Try RingtoneManager first: accurately resolves system alarm/ringtone URIs
+        // 1. Play Raahi's dedicated Roadside Help dispatch ringtone
+        val customPlayer = `in`.raahi.app.push.RaahiNotificationSounds.createLoopingPlayer(
+            context = context,
+            rawRes = `in`.raahi.app.push.RaahiNotificationSounds.rawResForRoadsideHelp(),
+            alarmUsage = true,
+        )
+        if (customPlayer != null) {
+            mediaPlayer = customPlayer
+            Log.d(TAG, "Custom Roadside Help ringtone started")
+            return
+        }
+
+        // 2. Fallback to RingtoneManager
         try {
             val ringtoneUri = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -333,6 +389,7 @@ class IncomingJobAlertManager @Inject constructor(
             .setContentText("$problem$distanceText")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setSound(`in`.raahi.app.push.RaahiNotificationSounds.roadsideHelpUri(context))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setFullScreenIntent(pendingIntent, true)

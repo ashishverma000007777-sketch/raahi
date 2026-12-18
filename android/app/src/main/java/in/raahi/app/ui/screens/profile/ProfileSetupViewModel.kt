@@ -4,11 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import `in`.raahi.app.data.AuthRepository
+import `in`.raahi.app.data.EmergencyContact
+import `in`.raahi.app.data.EmergencyContactsManager
 import `in`.raahi.app.network.UserDto
 import `in`.raahi.app.network.toUserFriendlyMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -22,6 +25,7 @@ sealed class ProfileSetupState {
 @HiltViewModel
 class ProfileSetupViewModel @Inject constructor(
     private val authRepository: AuthRepository,
+    private val emergencyContactsManager: EmergencyContactsManager,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<ProfileSetupState>(ProfileSetupState.Editing)
@@ -43,26 +47,46 @@ class ProfileSetupViewModel @Inject constructor(
 
     fun save(
         name: String,
-        vehicleType: String,
-        vehicleReg: String,
-        role: String? = null,
-        agencyName: String? = null
+        role: String,
+        agencyName: String? = null,
+        emergencyName: String? = null,
+        emergencyPhone: String? = null,
+        vehicleType: String? = null,
+        vehicleReg: String? = null,
     ) {
         if (!authRepository.hasAuthToken()) return
         if (name.isBlank()) {
             _state.value = ProfileSetupState.Error("Please enter your name")
             return
         }
+        val cleanEmergencyPhone = emergencyPhone?.trim().orEmpty()
+        val cleanEmergencyName = emergencyName?.trim().orEmpty()
         _state.value = ProfileSetupState.Saving
         viewModelScope.launch {
             runCatching {
+                val existing = _prefill.value
                 authRepository.updateProfile(
                     name = name.trim(),
-                    vehicleType = vehicleType.trim().ifBlank { null },
-                    vehicleReg = vehicleReg.trim().ifBlank { null },
-                    role = role?.trim()?.ifBlank { null },
+                    vehicleType = vehicleType?.trim()?.ifBlank { null } ?: existing?.vehicleType,
+                    vehicleReg = vehicleReg?.trim()?.ifBlank { null } ?: existing?.vehicleReg,
+                    role = role.trim().ifBlank { null },
                     agencyName = agencyName?.trim()?.ifBlank { null },
                 )
+                if (cleanEmergencyPhone.isNotBlank()) {
+                    val existingContacts = emergencyContactsManager.contacts.first()
+                    val normalizedNew = cleanEmergencyPhone.filter(Char::isDigit).takeLast(10)
+                    val alreadyExists = existingContacts.any {
+                        it.phone.filter(Char::isDigit).takeLast(10) == normalizedNew && normalizedNew.isNotEmpty()
+                    }
+                    if (!alreadyExists) {
+                        emergencyContactsManager.add(
+                            EmergencyContact(
+                                name = cleanEmergencyName.ifBlank { "Emergency Contact" },
+                                phone = cleanEmergencyPhone,
+                            )
+                        )
+                    }
+                }
             }.onSuccess {
                 _state.value = ProfileSetupState.Saved
             }.onFailure { e ->

@@ -33,6 +33,24 @@ class VehicleRepository @Inject constructor(
     suspend fun addServiceRecord(req: CreateServiceRecordRequest): ServiceRecordDto =
         apiCall { api.addServiceRecord(req) }
 
+    suspend fun updateBluetoothDevice(deviceName: String?, deviceAddress: String?): VehicleDto =
+        apiCall { api.updateBluetoothDevice(BluetoothDeviceRequest(deviceName, deviceAddress)) }
+
+    suspend fun vehicleDrives(): List<VehicleDriveLogDto> = apiCall { api.vehicleDrives() }
+
+    suspend fun recordVehicleDrive(req: RecordVehicleDriveRequest): VehicleDriveLogDto =
+        apiCall { api.recordVehicleDrive(req) }
+
+    fun updateCachedActiveOdometerLocally(newOdometerKm: Int) {
+        val list = getSavedVehicles().toMutableList()
+        val activeId = getActiveVehicleId()
+        val idx = list.indexOfFirst { it.id == activeId }.takeIf { it >= 0 } ?: if (list.isNotEmpty()) 0 else -1
+        if (idx >= 0 && newOdometerKm > list[idx].odometerKm) {
+            list[idx] = list[idx].copy(odometerKm = newOdometerKm)
+            saveVehiclesToPrefs(list)
+        }
+    }
+
     // Multi-vehicle store methods:
 
     fun getSavedVehicles(): List<VehicleDto> {
@@ -78,6 +96,13 @@ class VehicleRepository @Inject constructor(
 
     fun getVehicleById(id: String): VehicleDto? = getSavedVehicles().firstOrNull { it.id == id }
 
+    fun getActiveOrFirstCachedVehicle(): VehicleDto? {
+        val list = getSavedVehicles()
+        if (list.isEmpty()) return null
+        val activeId = getActiveVehicleId()
+        return list.firstOrNull { it.id == activeId } ?: list.firstOrNull()
+    }
+
     suspend fun saveVehicle(req: UpsertVehicleRequest, existingId: String? = null): VehicleDto {
         val localList = getSavedVehicles().toMutableList()
         val activeId = getActiveVehicleId()
@@ -119,6 +144,9 @@ class VehicleRepository @Inject constructor(
                 tyreReplacedOdometerKm = req.tyreReplacedOdometerKm,
                 batteryReplacedDate = req.batteryReplacedDate,
                 batteryReplacedOdometerKm = req.batteryReplacedOdometerKm,
+                lastServiceParts = req.lastServiceParts,
+                bluetoothDeviceName = req.bluetoothDeviceName,
+                bluetoothDeviceAddress = req.bluetoothDeviceAddress,
                 createdAt = null,
                 updatedAt = null,
             )
@@ -173,4 +201,7 @@ fun VehicleDto.toUpsertRequest(): UpsertVehicleRequest = UpsertVehicleRequest(
     tyreReplacedOdometerKm = tyreReplacedOdometerKm,
     batteryReplacedDate = batteryReplacedDate,
     batteryReplacedOdometerKm = batteryReplacedOdometerKm,
+    lastServiceParts = lastServiceParts,
+    bluetoothDeviceName = bluetoothDeviceName,
+    bluetoothDeviceAddress = bluetoothDeviceAddress,
 )

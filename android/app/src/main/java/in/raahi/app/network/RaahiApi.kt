@@ -8,7 +8,12 @@ import retrofit2.http.*
 data class ApiEnvelope<T>(val success: Boolean, val data: T?, val error: ApiErrorBody?)
 data class ApiErrorBody(val code: String, val message: String)
 
-data class VerifyRequest(val idToken: String, val requestedRole: String? = null, val email: String? = null)
+data class VerifyRequest(
+    val idToken: String,
+    val requestedRole: String? = null,
+    val email: String? = null,
+    val deviceId: String? = null,
+)
 data class VerifyResponse(val token: String, val isNewUser: Boolean, val user: UserDto)
 data class UserDto(
     val id: String, val name: String?, val phone: String?, val role: String,
@@ -85,6 +90,17 @@ data class CancelRequest(
 )
 data class ReportRequest(val message: String, val kind: String = "ISSUE")
 data class AvailabilityRequest(val online: Boolean, val lat: Double?, val lng: Double?)
+
+data class DocumentPreviewDto(
+    val valid: Boolean,
+    val docType: String,
+    val detectedDocument: String?,
+    val extractedName: String?,
+    val aadhaarLast4: String?,
+    val nameMatches: Boolean,
+    val message: String?,
+    val previewToken: String? = null,
+)
 
 data class HelperStatusDto(
     val applicationStatus: String, // NONE / PENDING / APPROVED / REJECTED / SUSPENDED
@@ -177,6 +193,9 @@ data class VehicleDto(
     val insuranceExpiry: String?, val pucExpiry: String?,
     val tyreReplacedDate: String?, val tyreReplacedOdometerKm: Int?,
     val batteryReplacedDate: String?, val batteryReplacedOdometerKm: Int?,
+    val lastServiceParts: String? = null,
+    val bluetoothDeviceName: String? = null,
+    val bluetoothDeviceAddress: String? = null,
     val createdAt: String?, val updatedAt: String?,
 )
 data class UpsertVehicleRequest(
@@ -186,8 +205,40 @@ data class UpsertVehicleRequest(
     val insuranceExpiry: String? = null, val pucExpiry: String? = null,
     val tyreReplacedDate: String? = null, val tyreReplacedOdometerKm: Int? = null,
     val batteryReplacedDate: String? = null, val batteryReplacedOdometerKm: Int? = null,
+    val lastServiceParts: String? = null,
+    val bluetoothDeviceName: String? = null,
+    val bluetoothDeviceAddress: String? = null,
 )
 data class UpdateOdometerRequest(val odometerKm: Int)
+data class BluetoothDeviceRequest(val deviceName: String?, val deviceAddress: String?)
+data class RecordVehicleDriveRequest(
+    val clientTripId: String,
+    val detectionSource: String,
+    val bluetoothDeviceName: String? = null,
+    val startedAt: String,
+    val endedAt: String,
+    val distanceKm: Double,
+    val startOdometerKm: Int? = null,
+    val endOdometerKm: Int? = null,
+    val maxSpeedKmh: Double? = null,
+    val avgSpeedKmh: Double? = null,
+)
+data class VehicleDriveLogDto(
+    val id: String? = null,
+    val clientTripId: String,
+    val vehicleId: String? = null,
+    val detectionSource: String,
+    val bluetoothDeviceName: String? = null,
+    val startedAt: String,
+    val endedAt: String,
+    val distanceKm: Double,
+    val startOdometerKm: Int? = null,
+    val endOdometerKm: Int? = null,
+    val maxSpeedKmh: Double? = null,
+    val avgSpeedKmh: Double? = null,
+    val currentVehicleOdometerKm: Int? = null,
+    val deduplicated: Boolean? = null,
+)
 data class MaintenanceItemDto(val type: String, val status: String, val detail: String, val dueAtKm: Int?, val dueAtDate: String?)
 data class WeeklyReportDto(
     val title: String? = null,
@@ -654,6 +705,13 @@ interface RaahiApi {
     suspend fun resolveSos(@Path("id") id: String): ApiEnvelope<Map<String, Boolean>>
 
     @Multipart
+    @POST("helper/documents/verify-preview")
+    suspend fun verifyHelperDocumentPreview(
+        @Part docType: MultipartBody.Part,
+        @Part file: MultipartBody.Part,
+    ): ApiEnvelope<DocumentPreviewDto>
+
+    @Multipart
     @POST("helper/apply")
     suspend fun applyAsHelper(@Part parts: List<MultipartBody.Part>): ApiEnvelope<HelperApplicationDto>
 
@@ -744,6 +802,15 @@ interface RaahiApi {
 
     @POST("vehicles/me/service-records")
     suspend fun addServiceRecord(@Body req: CreateServiceRecordRequest): ApiEnvelope<ServiceRecordDto>
+
+    @PUT("vehicles/me/bluetooth")
+    suspend fun updateBluetoothDevice(@Body req: BluetoothDeviceRequest): ApiEnvelope<VehicleDto>
+
+    @GET("vehicles/me/drives")
+    suspend fun vehicleDrives(): ApiEnvelope<List<VehicleDriveLogDto>>
+
+    @POST("vehicles/me/drives")
+    suspend fun recordVehicleDrive(@Body req: RecordVehicleDriveRequest): ApiEnvelope<VehicleDriveLogDto>
 
     @GET("home/summary")
     suspend fun homeSummary(): ApiEnvelope<HomeSummaryDto>

@@ -7,6 +7,8 @@ import `in`.raahi.app.data.AuthRepository
 import `in`.raahi.app.data.JobsRepository
 import `in`.raahi.app.data.LatLng
 import `in`.raahi.app.data.LocationProvider
+import `in`.raahi.app.data.VehicleCatalogue
+import `in`.raahi.app.data.VehicleCategory
 import `in`.raahi.app.data.VehicleRepository
 import `in`.raahi.app.network.toUserFriendlyMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ sealed class SubmitState {
 
 data class RequestHelpFormState(
     val selectedProblem: String? = null,
+    val vehicleCategory: VehicleCategory = VehicleCategory.CAR,
     val description: String = "",
     val price: String = "325",
     val location: LocationFixState = LocationFixState.Idle,
@@ -61,19 +64,30 @@ class RequestHelpViewModel @Inject constructor(
     private fun loadVehicleSummary() {
         if (!authRepository.hasAuthToken()) return
         viewModelScope.launch {
-            val vehicle = runCatching { vehicleRepository.myVehicle() }.getOrNull()
+            val vehicle = vehicleRepository.getActiveOrFirstCachedVehicle()
+                ?: runCatching { vehicleRepository.myVehicle() }.getOrNull()
             if (vehicle != null) {
+                val category = VehicleCatalogue.inferCategory(vehicle.brand, vehicle.model)
                 val title = "${vehicle.brand} ${vehicle.model} · ${vehicle.registrationNumber}"
-                val sub = "${vehicle.fuelType.lowercase().replaceFirstChar { it.uppercase() }} · ${vehicle.modelYear}"
-                _state.update { it.copy(vehicleTitle = title, vehicleSubtitle = sub) }
+                val sub = "${category.label} · ${vehicle.fuelType.lowercase().replaceFirstChar { it.uppercase() }} · ${vehicle.modelYear}"
+                _state.update { it.copy(vehicleTitle = title, vehicleSubtitle = sub, vehicleCategory = category) }
                 return@launch
             }
             val user = runCatching { authRepository.currentUser() }.getOrNull()
             if (user != null && !user.vehicleType.isNullOrBlank()) {
                 val reg = user.vehicleReg?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                _state.update { it.copy(vehicleTitle = "${user.vehicleType}$reg", vehicleSubtitle = "Saved vehicle") }
+                val inferred = if (user.vehicleType.contains("bike", true) || user.vehicleType.contains("scooter", true)) {
+                    VehicleCategory.BIKE
+                } else {
+                    VehicleCategory.CAR
+                }
+                _state.update { it.copy(vehicleTitle = "${user.vehicleType}$reg", vehicleSubtitle = "Saved vehicle", vehicleCategory = inferred) }
             }
         }
+    }
+
+    fun setVehicleCategory(category: VehicleCategory) {
+        _state.update { it.copy(vehicleCategory = category) }
     }
 
     fun selectProblem(id: String) {

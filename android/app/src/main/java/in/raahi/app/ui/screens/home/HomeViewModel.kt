@@ -15,6 +15,8 @@ import `in`.raahi.app.data.JobsRepository
 import `in`.raahi.app.data.LocationProvider
 import `in`.raahi.app.data.MechanicsRepository
 import `in`.raahi.app.data.HelperRepository
+import `in`.raahi.app.data.BluetoothVehicleManager
+import `in`.raahi.app.data.OfflineDriveSyncManager
 import `in`.raahi.app.data.VehicleRepository
 import `in`.raahi.app.network.AiStatusDto
 import `in`.raahi.app.network.CarHealthDto
@@ -371,6 +373,10 @@ class HomeViewModel @Inject constructor(
             val tripDeferred = async { runCatching { tripRepository.getActiveTrip() } }
             val intercityTripDeferred = async { runCatching { intercityTripRepository.getActiveTrip() } }
             val vehicleDeferred = async { runCatching { vehicleRepository.myVehicle() } }
+            // Flush any offline-queued automatic drives when internet is available
+            launch(Dispatchers.IO) {
+                runCatching { OfflineDriveSyncManager.flushPending(context, vehicleRepository) }
+            }
 
             val userResult = userDeferred.await()
             val user = userResult.getOrNull()
@@ -380,6 +386,16 @@ class HomeViewModel @Inject constructor(
             val activeTrip = tripDeferred.await().getOrNull()
             val activeIntercityTrip = intercityTripDeferred.await().getOrNull()
             val vehicle = vehicleDeferred.await().getOrNull()
+            if (vehicle != null && !vehicle.bluetoothDeviceAddress.isNullOrBlank() &&
+                BluetoothVehicleManager.getRememberedVehicle(context) == null
+            ) {
+                BluetoothVehicleManager.rememberVehicleDevice(
+                    context = context,
+                    deviceName = vehicle.bluetoothDeviceName ?: "My Car Bluetooth",
+                    deviceAddress = vehicle.bluetoothDeviceAddress,
+                    vehicleId = vehicle.id,
+                )
+            }
             val carHealth = if (vehicle != null) runCatching { vehicleRepository.carHealth() }.getOrNull() else null
 
             val offlineError = if (user == null) {
@@ -465,6 +481,19 @@ class HomeViewModel @Inject constructor(
                 .firstOrNull()
                 ?.let { FuelPrice(it) }
             _metrics.update { it.copy(fuelPrice = price) }
+        }
+    }
+
+    fun saveBluetoothVehicle(deviceName: String?, deviceAddress: String?) {
+        val currentVehicle = (_state.value as? HomeUiState.Loaded)?.vehicle
+        if (deviceName != null && deviceAddress != null) {
+            BluetoothVehicleManager.rememberVehicleDevice(context, deviceName, deviceAddress, currentVehicle?.id)
+        } else {
+            BluetoothVehicleManager.forgetVehicleDevice(context)
+        }
+        if (!authRepository.hasAuthToken()) return
+        viewModelScope.launch {
+            runCatching { vehicleRepository.updateBluetoothDevice(deviceName, deviceAddress) }
         }
     }
 

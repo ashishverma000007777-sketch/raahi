@@ -5,8 +5,9 @@
          Compose splash. Platform attributes only — no androidx.core:core-splashscreen needed. -->
     <style name="Theme.Raahi.Splash" parent="Theme.Raahi">
         <item name="android:windowBackground">@color/raahi_splash_background</item>
-        <item name="android:statusBarColor">@color/raahi_splash_background</item>
-        <item name="android:navigationBarColor">@color/raahi_splash_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:windowSplashScreenBackground">@color/raahi_splash_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/raahi_splash_background</item>

@@ -37,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import `in`.raahi.app.ui.components.*
 import `in`.raahi.app.network.CarHealthDto
 import `in`.raahi.app.network.MaintenanceItemDto
+import `in`.raahi.app.network.VehicleDriveLogDto
 import `in`.raahi.app.network.VehicleDto
 import `in`.raahi.app.network.WeeklyReportDto
 import `in`.raahi.app.network.YearEndReportDto
@@ -149,6 +150,7 @@ fun CarReportCardScreen(
                         CarReportCardContent(
                             vehicle = vehicle,
                             health = health,
+                            drives = s.drives,
                             onEditVehicle = onEditVehicle,
                             onUpdateOdometer = { showOdometerDialog = true },
                             onServiceHistory = onServiceHistory,
@@ -188,6 +190,7 @@ fun CarReportCardContent(
     onPlanTrip: () -> Unit,
     modifier: Modifier = Modifier,
     listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    drives: List<Pair<VehicleDriveLogDto, Boolean>> = emptyList(),
 ) {
     LazyColumn(
         state = listState,
@@ -272,6 +275,27 @@ fun CarReportCardContent(
         } else {
             items(items) { item: MaintenanceItemDto ->
                 MaintenanceStatusRow(item)
+            }
+        }
+
+        // 8. Auto-Tracked Drives & Vehicle Usage
+        item {
+            SectionLabel("Vehicle Usage & Auto-Drives")
+        }
+        if (drives.isEmpty()) {
+            item {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Text(
+                        "Link your car Bluetooth or start a drive on Home to log automatic distance and odometer updates.",
+                        color = RaahiTextDim,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            items(drives.take(15)) { (drive, synced) ->
+                VehicleDriveLogRow(drive = drive, synced = synced)
             }
         }
 
@@ -772,6 +796,66 @@ private fun YearEndReportCard(report: YearEndReportDto) {
                     Spacer(Modifier.width(8.dp))
                     Text(h, color = RaahiTextDim, fontSize = 12.sp, lineHeight = 16.sp)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VehicleDriveLogRow(drive: VehicleDriveLogDto, synced: Boolean) {
+    val isBt = drive.detectionSource == "BLUETOOTH_GPS"
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background((if (isBt) RaahiGreen else RaahiOrange).copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isBt) Icons.Outlined.BluetoothConnected else Icons.Outlined.Route,
+                    contentDescription = null,
+                    tint = if (isBt) RaahiGreen else RaahiOrange,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = String.format(java.util.Locale.US, "%.2f km driven", drive.distanceKm),
+                    color = RaahiText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp
+                )
+                Spacer(Modifier.height(2.dp))
+                val sourceLabel = if (isBt && !drive.bluetoothDeviceName.isNullOrBlank()) {
+                    "BT · ${drive.bluetoothDeviceName}"
+                } else if (isBt) {
+                    "Bluetooth + GPS"
+                } else {
+                    "GPS Auto-Detect"
+                }
+                val odoRange = if (drive.startOdometerKm != null && drive.endOdometerKm != null) {
+                    " · ${drive.startOdometerKm} → ${drive.endOdometerKm} km"
+                } else ""
+                Text(
+                    text = "$sourceLabel$odoRange",
+                    color = RaahiTextDim,
+                    fontSize = 11.5.sp
+                )
+            }
+            Surface(
+                shape = RaahiShapeSmall,
+                color = (if (synced) RaahiGreen else RaahiAmber).copy(alpha = 0.14f)
+            ) {
+                Text(
+                    text = if (synced) "Synced" else "Pending",
+                    color = if (synced) RaahiGreen else RaahiAmber,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
     }

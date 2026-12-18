@@ -423,4 +423,37 @@ object VehicleCatalogue {
 
     fun isCompatible(category: VehicleCategory, brandName: String, modelName: String): Boolean =
         modelsFor(category, brandName).any { it.name.equals(modelName.trim(), ignoreCase = true) }
+
+    fun isValidBrandModel(brandName: String, modelName: String): Boolean =
+        findModels(brandName).any { it.name.equals(modelName.trim(), ignoreCase = true) }
+
+    fun findModel(brandName: String, modelName: String): VehicleModel? =
+        findModels(brandName).firstOrNull { it.name.equals(modelName.trim(), ignoreCase = true) }
+
+    fun inferCategory(brandName: String?, modelName: String?): VehicleCategory {
+        if (!brandName.isNullOrBlank() && !modelName.isNullOrBlank()) {
+            findBrand(brandName)?.models
+                ?.firstOrNull { it.name.equals(modelName.trim(), ignoreCase = true) }
+                ?.let { return it.category }
+        }
+        if (!brandName.isNullOrBlank()) {
+            findBrand(brandName)?.models?.firstOrNull()?.let { return it.category }
+        }
+        return VehicleCategory.CAR
+    }
+
+    val SERVICE_CHECKLIST_PARTS: List<String> = listOf(
+        "Engine Oil & Filter",
+        "Air Filter",
+        "AC / Cabin Filter",
+        "Brake Pads / Shoes",
+        "Tyres Replaced",
+        "Battery Replaced",
+        "Spark Plugs",
+        "Clutch / Gearbox",
+        "Coolant Flush",
+        "Wiper Blades",
+        "Wheel Alignment",
+        "Timing Belt / Chain",
+    )
 }

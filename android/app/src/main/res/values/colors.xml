@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="raahi_navy_background">#FF080B12</color>
-    <color name="raahi_orange_accent">#FF4F8BFF</color>
-    <color name="raahi_splash_background">#FF080B12</color>
+    <color name="raahi_navy_background">#FF0A080C</color>
+    <color name="raahi_orange_accent">#FFFF4D5A</color>
+    <color name="raahi_splash_background">#FF0A080C</color>
 </resources>

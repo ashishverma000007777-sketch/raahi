@@ -142,6 +142,18 @@ fun HomeScreen(
 
     val context = LocalContext.current
     var hasLocationPerm by remember { mutableStateOf(hasLocationPermission(context)) }
+    var hasBgLocationPerm by remember {
+        mutableStateOf(`in`.raahi.app.data.AutoDriveCoordinator.hasBackgroundLocationPermission(context))
+    }
+    var hasActivityRecPerm by remember {
+        mutableStateOf(`in`.raahi.app.data.AutoDriveCoordinator.hasActivityRecognitionPermission(context))
+    }
+    var hasNotificationPerm by remember {
+        mutableStateOf(`in`.raahi.app.data.AutoDriveCoordinator.hasNotificationPermission(context))
+    }
+    var canFullScreenAlert by remember {
+        mutableStateOf(`in`.raahi.app.data.AutoDriveCoordinator.canUseFullScreenIntent(context))
+    }
     var isDrivingConfirmed by remember {
         mutableStateOf(
             `in`.raahi.app.data.DrivingTrackingService.isConfirmedDriving ||
@@ -152,23 +164,23 @@ fun HomeScreen(
     var trackedTripKm by remember {
         mutableStateOf(`in`.raahi.app.data.DrivingTrackingService.getActiveTripKm(context))
     }
-
-    val locationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        hasLocationPerm = granted
-        if (granted) {
-            `in`.raahi.app.data.DrivingTrackingService.sendCommand(
-                context = context,
-                action = `in`.raahi.app.data.DrivingTrackingService.ACTION_START,
-            )
-        }
+    var rememberedBluetoothName by remember {
+        mutableStateOf(`in`.raahi.app.data.BluetoothVehicleManager.getRememberedVehicle(context)?.deviceName)
     }
+    var isCarBtConnected by remember {
+        mutableStateOf(`in`.raahi.app.data.BluetoothVehicleManager.isRememberedVehicleConnectedNow(context))
+    }
+    var pendingOfflineTrips by remember {
+        mutableStateOf(`in`.raahi.app.data.OfflineDriveSyncManager.getPendingDrives(context).size)
+    }
+    var showBluetoothLinkDialog by remember { mutableStateOf(false) }
 
     fun syncDrivingTrackingState() {
         hasLocationPerm = hasLocationPermission(context)
+        hasBgLocationPerm = `in`.raahi.app.data.AutoDriveCoordinator.hasBackgroundLocationPermission(context)
+        hasActivityRecPerm = `in`.raahi.app.data.AutoDriveCoordinator.hasActivityRecognitionPermission(context)
+        hasNotificationPerm = `in`.raahi.app.data.AutoDriveCoordinator.hasNotificationPermission(context)
+        canFullScreenAlert = `in`.raahi.app.data.AutoDriveCoordinator.canUseFullScreenIntent(context)
         val prefs = context.getSharedPreferences("raahi_driving_tracking", Context.MODE_PRIVATE)
         isDrivingConfirmed = hasLocationPerm && (
             `in`.raahi.app.data.DrivingTrackingService.isConfirmedDriving ||
@@ -179,6 +191,89 @@ fun HomeScreen(
         } else {
             0.0
         }
+        rememberedBluetoothName = `in`.raahi.app.data.BluetoothVehicleManager.getRememberedVehicle(context)?.deviceName
+        isCarBtConnected = `in`.raahi.app.data.BluetoothVehicleManager.isRememberedVehicleConnectedNow(context)
+        pendingOfflineTrips = `in`.raahi.app.data.OfflineDriveSyncManager.getPendingDrives(context).size
+    }
+
+    val locationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        hasLocationPerm = granted
+        syncDrivingTrackingState()
+        if (granted) {
+            `in`.raahi.app.data.AutoDriveCoordinator.ensureMonitoringActive(context, fromForeground = true)
+        }
+    }
+
+    var bgPermRequestStartedAt by remember { mutableStateOf(0L) }
+
+    val singlePermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val startedAt = bgPermRequestStartedAt
+        bgPermRequestStartedAt = 0L
+        if (!granted && startedAt > 0L && (System.currentTimeMillis() - startedAt) < 350L) {
+            val appSettings = Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null)
+            )
+            runCatching { context.startActivity(appSettings) }
+        }
+        syncDrivingTrackingState()
+        `in`.raahi.app.data.AutoDriveCoordinator.ensureMonitoringActive(context, fromForeground = true)
+    }
+
+    val requestLocationPerms: () -> Unit = {
+        val perms = buildList {
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                add(Manifest.permission.ACTIVITY_RECOGNITION)
+            }
+        }.toTypedArray()
+        locationPermissionLauncher.launch(perms)
+    }
+
+    val fixAutoDetectGap: (AutoDetectPermissionGap) -> Unit = { gap ->
+        when (gap) {
+            AutoDetectPermissionGap.NOTIFICATION -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    singlePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            AutoDetectPermissionGap.ACTIVITY_RECOGNITION -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    singlePermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                }
+            }
+            AutoDetectPermissionGap.BACKGROUND_LOCATION -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    bgPermRequestStartedAt = System.currentTimeMillis()
+                    singlePermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                }
+            }
+            AutoDetectPermissionGap.FULL_SCREEN_ALERT -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val intent = Intent(
+                        android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        android.net.Uri.fromParts("package", context.packageName, null)
+                    )
+                    runCatching { context.startActivity(intent) }
+                }
+            }
+        }
+    }
+
+    val autoDetectGap = when {
+        !hasLocationPerm -> null
+        !hasNotificationPerm -> AutoDetectPermissionGap.NOTIFICATION
+        !hasActivityRecPerm -> AutoDetectPermissionGap.ACTIVITY_RECOGNITION
+        !hasBgLocationPerm -> AutoDetectPermissionGap.BACKGROUND_LOCATION
+        !canFullScreenAlert -> AutoDetectPermissionGap.FULL_SCREEN_ALERT
+        else -> null
     }
 
     LaunchedEffect(Unit) {
@@ -191,7 +286,8 @@ fun HomeScreen(
                 when (intent?.action) {
                     `in`.raahi.app.data.DrivingTrackingService.EVENT_DRIVING_DETECTED,
                     `in`.raahi.app.data.DrivingTrackingService.EVENT_STATUS_CHANGED,
-                    `in`.raahi.app.data.DrivingTrackingService.EVENT_DISTANCE_UPDATED -> {
+                    `in`.raahi.app.data.DrivingTrackingService.EVENT_DISTANCE_UPDATED,
+                    `in`.raahi.app.data.BluetoothVehicleManager.EVENT_BLUETOOTH_VEHICLE_CHANGED -> {
                         syncDrivingTrackingState()
                     }
                 }
@@ -201,6 +297,7 @@ fun HomeScreen(
             addAction(`in`.raahi.app.data.DrivingTrackingService.EVENT_DRIVING_DETECTED)
             addAction(`in`.raahi.app.data.DrivingTrackingService.EVENT_STATUS_CHANGED)
             addAction(`in`.raahi.app.data.DrivingTrackingService.EVENT_DISTANCE_UPDATED)
+            addAction(`in`.raahi.app.data.BluetoothVehicleManager.EVENT_BLUETOOTH_VEHICLE_CHANGED)
         }
         ContextCompat.registerReceiver(
             context,
@@ -222,9 +319,9 @@ fun HomeScreen(
                 viewModel.refreshMetrics(hasLocationPermission(context))
                 viewModel.refreshHelperStatus()
                 if (hasLocationPermission(context)) {
-                    `in`.raahi.app.data.DrivingTrackingService.sendCommand(
+                    `in`.raahi.app.data.AutoDriveCoordinator.ensureMonitoringActive(
                         context = context,
-                        action = `in`.raahi.app.data.DrivingTrackingService.ACTION_START,
+                        fromForeground = true,
                     )
                 }
             }
@@ -275,14 +372,13 @@ fun HomeScreen(
                             isDrivingConfirmed = false
                             trackedTripKm = 0.0
                         },
-                        onRequestLocationPermission = {
-                            locationPermissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                )
-                            )
-                        },
+                        onRequestLocationPermission = requestLocationPerms,
+                        autoDetectGap = autoDetectGap,
+                        onFixAutoDetectGap = fixAutoDetectGap,
+                        rememberedBluetoothName = rememberedBluetoothName,
+                        isCarBluetoothConnected = isCarBtConnected,
+                        pendingOfflineTrips = pendingOfflineTrips,
+                        onManageBluetooth = { showBluetoothLinkDialog = true },
                     )
                     is HomeUiState.Loaded -> HomeContent(
                         user = s.user, activeJob = s.activeJob, activeTrip = s.activeTrip,
@@ -326,14 +422,13 @@ fun HomeScreen(
                             isDrivingConfirmed = false
                             trackedTripKm = 0.0
                         },
-                        onRequestLocationPermission = {
-                            locationPermissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                )
-                            )
-                        },
+                        onRequestLocationPermission = requestLocationPerms,
+                        autoDetectGap = autoDetectGap,
+                        onFixAutoDetectGap = fixAutoDetectGap,
+                        rememberedBluetoothName = rememberedBluetoothName,
+                        isCarBluetoothConnected = isCarBtConnected,
+                        pendingOfflineTrips = pendingOfflineTrips,
+                        onManageBluetooth = { showBluetoothLinkDialog = true },
                     )
                 }
             }
@@ -343,6 +438,20 @@ fun HomeScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+
+    if (showBluetoothLinkDialog) {
+        BluetoothVehicleLinkDialog(
+            onDismiss = { showBluetoothLinkDialog = false },
+            onRememberDevice = { name, address ->
+                viewModel.saveBluetoothVehicle(name, address)
+                syncDrivingTrackingState()
+            },
+            onForgetDevice = {
+                viewModel.saveBluetoothVehicle(null, null)
+                syncDrivingTrackingState()
+            }
+        )
     }
 }
 
@@ -623,6 +732,12 @@ private fun HomeContent(
     onStartDrive: () -> Unit = {},
     onStopDrive: () -> Unit = {},
     onRequestLocationPermission: () -> Unit = {},
+    autoDetectGap: AutoDetectPermissionGap? = null,
+    onFixAutoDetectGap: (AutoDetectPermissionGap) -> Unit = {},
+    rememberedBluetoothName: String? = null,
+    isCarBluetoothConnected: Boolean = false,
+    pendingOfflineTrips: Int = 0,
+    onManageBluetooth: () -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
     val scrolled by remember { derivedStateOf { scrollState.value > 20 } }
@@ -763,6 +878,12 @@ private fun HomeContent(
                 onStartDrive = onStartDrive,
                 onStopDrive = onStopDrive,
                 onRequestLocationPermission = onRequestLocationPermission,
+                autoDetectGap = autoDetectGap,
+                onFixAutoDetectGap = onFixAutoDetectGap,
+                rememberedBluetoothName = rememberedBluetoothName,
+                isCarBluetoothConnected = isCarBluetoothConnected,
+                pendingOfflineTrips = pendingOfflineTrips,
+                onManageBluetooth = onManageBluetooth,
             )
 
             Spacer(Modifier.height(14.dp))
@@ -814,7 +935,7 @@ private fun HomeGreetingLocationHeader(
 ) {
     val isDark = RaahiIsDark
     val firstName = user?.name?.trim()?.takeIf { it.isNotBlank() }?.split("\\s+".toRegex())?.firstOrNull()?.takeIf { it.isNotBlank() }
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val emeraldAccent = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
     val radarText = when (mechanics) {
         is NearbyMechanics.Found -> {
             val count = if (mechanics.available > 0) mechanics.available else mechanics.total
@@ -856,8 +977,8 @@ private fun HomeGreetingLocationHeader(
         Surface(
             modifier = Modifier.clickable(onClick = onHelpersClick),
             shape = RoundedCornerShape(50),
-            color = if (isDark) Color(0xFF0F2638) else Color(0xFFE0F2FE),
-            border = BorderStroke(1.dp, cyanAccent.copy(alpha = 0.45f)),
+            color = if (isDark) Color(0xFF0E2922) else Color(0xFFECFDF5),
+            border = BorderStroke(1.dp, emeraldAccent.copy(alpha = 0.45f)),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -868,11 +989,11 @@ private fun HomeGreetingLocationHeader(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(cyanAccent),
+                        .background(emeraldAccent),
                 )
                 Text(
                     text = radarText,
-                    color = cyanAccent,
+                    color = emeraldAccent,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -890,7 +1011,7 @@ private fun BentoDispatchGrid(
     onAiMechanic: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val skyAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
     val etaBadge = when (mechanics) {
         is NearbyMechanics.Found -> if (mechanics.available > 0) "~15 MIN ETA" else "24/7 ACTIVE"
         else -> "INSTANT"
@@ -902,11 +1023,11 @@ private fun BentoDispatchGrid(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // FULL-WIDTH PRIMARY HERO: Clean Hyper-Cobalt Roadside Help Card (Easy to read, zero cramming)
+        // FULL-WIDTH PRIMARY HERO: Clean Crimson-Amber Roadside Help Card matching logo palette
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(12.dp, RoundedCornerShape(22.dp), spotColor = Color(0xFF2563EB).copy(alpha = 0.35f))
+                .shadow(12.dp, RoundedCornerShape(22.dp), spotColor = Color(0xFFE11D48).copy(alpha = 0.35f))
                 .clickable(onClick = onOpenAssistance),
             shape = RoundedCornerShape(22.dp),
             color = Color.Transparent,
@@ -916,7 +1037,7 @@ private fun BentoDispatchGrid(
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF2563EB), Color(0xFF0EA5E9))
+                            listOf(Color(0xFFE11D48), Color(0xFFFF5258), Color(0xFFFF8A2B))
                         )
                     )
                     .padding(18.dp)
@@ -1036,13 +1157,13 @@ private fun BentoDispatchGrid(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(cyanAccent.copy(alpha = 0.14f)),
+                                .background(skyAccent.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.DirectionsCar,
                                 contentDescription = null,
-                                tint = cyanAccent,
+                                tint = skyAccent,
                                 modifier = Modifier.size(19.dp),
                             )
                         }
@@ -1159,13 +1280,15 @@ private fun BentoQuickServicesStrip(
     onMyJobs: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
+    val skyAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val amberAccent = if (isDark) RaahiAmber else Color(0xFFD97706)
+    val violetAccent = if (isDark) RaahiHudViolet else Color(0xFF7C3AED)
     val items = listOf(
         BentoQuickPod("Flat Tyre", Icons.Outlined.DonutLarge, primaryAccent) { onSelectCategory("puncture") },
-        BentoQuickPod("Jumpstart", Icons.Outlined.BatteryChargingFull, RaahiPlasmaCoral) { onSelectCategory("battery") },
-        BentoQuickPod("Fuel Drop", Icons.Outlined.LocalGasStation, cyanAccent) { onSelectCategory("fuel") },
-        BentoQuickPod("Towing", Icons.Outlined.LocalShipping, RaahiHudViolet) { onSelectCategory("towing") },
+        BentoQuickPod("Jumpstart", Icons.Outlined.BatteryChargingFull, amberAccent) { onSelectCategory("battery") },
+        BentoQuickPod("Fuel Drop", Icons.Outlined.LocalGasStation, skyAccent) { onSelectCategory("fuel") },
+        BentoQuickPod("Towing", Icons.Outlined.LocalShipping, violetAccent) { onSelectCategory("towing") },
     )
 
     Column(
@@ -1244,7 +1367,7 @@ private fun BentoPlannerAndSosRow(
     onSos: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val skyAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
 
     Row(
         modifier = Modifier
@@ -1273,13 +1396,13 @@ private fun BentoPlannerAndSosRow(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(cyanAccent.copy(alpha = 0.14f)),
+                        .background(skyAccent.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (activeTrip != null) Icons.Filled.Navigation else Icons.Outlined.Map,
                         contentDescription = null,
-                        tint = cyanAccent,
+                        tint = skyAccent,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -1359,7 +1482,7 @@ private fun HeaderRow(
     onWallet: () -> Unit,
 ) {
     val isDark = LocalRaahiColors.current.isDark
-    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
     val initials = user?.name?.trim()
         ?.split("\\s+".toRegex())
         ?.filter { it.isNotBlank() }
@@ -1478,6 +1601,13 @@ private fun BellWithBadge(unread: Int, onClick: () -> Unit) {
  * - When driving confirmed: "Drive in Progress", "Recording trip distance · Odometer sync active", [Stop Drive] button
  * - When monitoring active: "Auto Drive Detection", "Monitoring for your next drive", compact [Monitoring] status indicator
  */
+private enum class AutoDetectPermissionGap(val hint: String, val cta: String) {
+    NOTIFICATION("Turn on notifications so drive popups appear", "Allow"),
+    ACTIVITY_RECOGNITION("Allow motion detection for instant car wakeups", "Allow"),
+    BACKGROUND_LOCATION("Set location to 'All the time' for closed-app auto-detect", "Settings"),
+    FULL_SCREEN_ALERT("Allow full-screen popup for lock-screen drive alerts", "Enable"),
+}
+
 @Composable
 private fun DriveTrackingCard(
     hasLocationPermission: Boolean,
@@ -1486,9 +1616,15 @@ private fun DriveTrackingCard(
     onStartDrive: () -> Unit,
     onStopDrive: () -> Unit,
     onRequestLocationPermission: () -> Unit,
+    autoDetectGap: AutoDetectPermissionGap? = null,
+    onFixAutoDetectGap: (AutoDetectPermissionGap) -> Unit = {},
+    rememberedBluetoothName: String? = null,
+    isCarBluetoothConnected: Boolean = false,
+    pendingOfflineTrips: Int = 0,
+    onManageBluetooth: () -> Unit = {},
 ) {
     val isDark = RaahiIsDark
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val cyanAccent = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
     val (cardBg, cardBorder, spotTint) = when {
         !hasLocationPermission -> Triple(
             if (isDark) Color(0xFF281F0E) else Color(0xFFFFFBEB),
@@ -1496,18 +1632,18 @@ private fun DriveTrackingCard(
             Color(0x18D97706)
         )
         isDrivingConfirmed -> Triple(
-            if (isDark) Color(0xFF12233A) else Color(0xFFE0F2FE),
-            if (isDark) Color(0xFF1E3F66) else Color(0xFFBAE6FD),
-            Color(0x2038BDF8)
+            if (isDark) Color(0xFF0E2922) else Color(0xFFECFDF5),
+            if (isDark) Color(0xFF1D4F42) else Color(0xFFA7F3D0),
+            Color(0x2010B981)
         )
         else -> Triple(
             RaahiGlass,
             RaahiBorder,
-            Color(0x1438BDF8)
+            Color(0x1410B981)
         )
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -1515,103 +1651,201 @@ private fun DriveTrackingCard(
             .background(cardBg, RaahiCardShape)
             .border(1.dp, cardBorder, RaahiCardShape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        val (iconVector, iconTint, iconBg, title, subtitle) = when {
-            !hasLocationPermission -> Quint(
-                Icons.Outlined.LocationOff,
-                RaahiAmber,
-                if (isDark) Color(0xFF3B2A16) else Color(0xFFFEF3C7),
-                "Ride KM Tracking Paused",
-                "Allow location to detect drives & count kms."
-            )
-            isDrivingConfirmed -> Quint(
-                Icons.Filled.Navigation,
-                cyanAccent,
-                if (isDark) Color(0xFF183654) else Color(0xFFDBEAFE),
-                "Ride KM Tracking On",
-                "${String.format(java.util.Locale.US, "%.1f", trackedTripKm)} km this ride · Odometer sync active"
-            )
-            else -> Quint(
-                Icons.Outlined.DirectionsCar,
-                cyanAccent,
-                cyanAccent.copy(alpha = 0.14f),
-                "Ride KM Monitor",
-                "Auto-detects >10 km/h · Tap Start anytime"
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .background(iconBg, CircleShape),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = iconVector,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = RaahiText,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = RaahiDisplayFont
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = RaahiTextDim,
-                fontSize = 11.sp,
-                lineHeight = 15.sp
-            )
-        }
-        Spacer(Modifier.width(10.dp))
+            val (iconVector, iconTint, iconBg, title, subtitle) = when {
+                !hasLocationPermission -> Quint(
+                    Icons.Outlined.LocationOff,
+                    RaahiAmber,
+                    if (isDark) Color(0xFF3B2A16) else Color(0xFFFEF3C7),
+                    "Ride KM Tracking Paused",
+                    "Allow location to detect drives & count kms."
+                )
+                isDrivingConfirmed -> Quint(
+                    Icons.Filled.Navigation,
+                    cyanAccent,
+                    if (isDark) Color(0xFF183654) else Color(0xFFDBEAFE),
+                    "Ride KM Tracking On",
+                    "${String.format(java.util.Locale.US, "%.1f", trackedTripKm)} km this ride · Odometer sync active"
+                )
+                else -> Quint(
+                    Icons.Outlined.DirectionsCar,
+                    cyanAccent,
+                    cyanAccent.copy(alpha = 0.14f),
+                    "Ride KM Monitor",
+                    if (autoDetectGap == null) {
+                        "Background auto-detect active · >10 km/h"
+                    } else {
+                        "Auto-detects >10 km/h · Tap Start anytime"
+                    }
+                )
+            }
 
-        when {
-            !hasLocationPermission -> {
-                Button(
-                    onClick = onRequestLocationPermission,
-                    colors = ButtonDefaults.buttonColors(containerColor = RaahiWarning),
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Text("Enable", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(iconBg, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = iconVector,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = RaahiText,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = RaahiDisplayFont
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = RaahiTextDim,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+
+            when {
+                !hasLocationPermission -> {
+                    Button(
+                        onClick = onRequestLocationPermission,
+                        colors = ButtonDefaults.buttonColors(containerColor = RaahiWarning),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text("Enable", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                isDrivingConfirmed -> {
+                    Button(
+                        onClick = onStopDrive,
+                        colors = ButtonDefaults.buttonColors(containerColor = RaahiError),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text("Stop Drive", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = onStartDrive,
+                        colors = ButtonDefaults.buttonColors(containerColor = RaahiBlue),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(
+                            text = "Start",
+                            color = raahiOnColor(RaahiBlue),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
-            isDrivingConfirmed -> {
-                Button(
-                    onClick = onStopDrive,
-                    colors = ButtonDefaults.buttonColors(containerColor = RaahiError),
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Text("Stop Drive", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            else -> {
-                Button(
-                    onClick = onStartDrive,
-                    colors = ButtonDefaults.buttonColors(containerColor = RaahiBlue),
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Text(
-                        text = "Start",
-                        color = raahiOnColor(RaahiBlue),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+        }
+
+        if (autoDetectGap != null && hasLocationPermission && !isDrivingConfirmed) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isDark) Color(0xFF231B12) else Color(0xFFFFFBEB))
+                    .border(
+                        width = 1.dp,
+                        color = if (isDark) Color(0xFF4A371F) else Color(0xFFFDE68A),
+                        shape = RoundedCornerShape(12.dp)
                     )
-                }
+                    .clickable { onFixAutoDetectGap(autoDetectGap) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Notifications,
+                    contentDescription = null,
+                    tint = RaahiAmber,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = autoDetectGap.hint,
+                    color = RaahiText,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = autoDetectGap.cta,
+                    color = RaahiAmber,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
+        }
+
+        // Car Bluetooth Vehicle Link + Offline Sync Row
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(RaahiGlassStrong)
+                .border(1.dp, RaahiBorderSoft, RoundedCornerShape(12.dp))
+                .clickable(onClick = onManageBluetooth)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isCarBluetoothConnected -> RaahiGreen
+                                !rememberedBluetoothName.isNullOrBlank() -> RaahiOrange
+                                else -> RaahiTextFaint
+                            }
+                        )
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        isCarBluetoothConnected && !rememberedBluetoothName.isNullOrBlank() ->
+                            "Car BT Connected · $rememberedBluetoothName"
+                        !rememberedBluetoothName.isNullOrBlank() ->
+                            "Car BT Linked · $rememberedBluetoothName"
+                        else -> "Link Car Bluetooth for hands-free auto trips"
+                    },
+                    color = RaahiTextDim,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (pendingOfflineTrips > 0) "$pendingOfflineTrips pending" else if (rememberedBluetoothName != null) "Manage" else "Pair",
+                color = RaahiOrange,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -1871,7 +2105,7 @@ private fun AiMechanicCard(onClick: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .background(Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF818CF8))), CircleShape),
+                    .background(Brush.linearGradient(listOf(Color(0xFFFF4D5A), Color(0xFFFF8A2B))), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1962,7 +2196,7 @@ private fun HelperApplicationStatusCard(
 @Composable
 private fun BecomeHelperCard(onClick: () -> Unit) {
     val isDark = RaahiIsDark
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFFE11D48)
     RowCard(modifier = Modifier.padding(horizontal = 16.dp), onClick = onClick) {
         Box(
             modifier = Modifier
@@ -1983,7 +2217,7 @@ private fun BecomeHelperCard(onClick: () -> Unit) {
 
 @Composable
 private fun HelperDashboardCard(onClick: () -> Unit) {
-    val primaryAccent = if (RaahiIsDark) RaahiPrimary else Color(0xFF2563EB)
+    val primaryAccent = if (RaahiIsDark) RaahiPrimary else Color(0xFFE11D48)
     RowCard(modifier = Modifier.padding(horizontal = 16.dp), onClick = onClick) {
         Box(
             modifier = Modifier
@@ -2044,7 +2278,7 @@ private fun ActiveIntercityTripBanner(
     onClick: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    val accent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
+    val accent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -2143,8 +2377,8 @@ private fun OwnerDashboardCard(
     onTripHistory: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFFE11D48)
 
     Surface(
         modifier = Modifier
@@ -2244,8 +2478,8 @@ private fun TravelAgentDashboardCard(
     onTripHistory: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFFE11D48)
 
     Surface(
         modifier = Modifier
@@ -2353,8 +2587,8 @@ private fun DriverDashboardCard(
     onTripHistory: () -> Unit,
 ) {
     val isDark = RaahiIsDark
-    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFFE11D48)
 
     Surface(
         modifier = Modifier
@@ -2477,8 +2711,8 @@ private fun VehicleHeroCard(
     onCarHealth: () -> Unit
 ) {
     val isDark = RaahiIsDark
-    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
+    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFFE11D48)
 
     if (vehicle == null) {
         Surface(
@@ -2754,14 +2988,14 @@ private fun VehicleHeroCard(
 @Composable
 private fun WeekStrip(metrics: HomeMetrics, onAddFuel: () -> Unit, modifier: Modifier = Modifier) {
     val isDark = RaahiIsDark
-    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val skyAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val emeraldAccent = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
     val km = weeklyKmStat(metrics.summary)
     val helps = helpsGivenStat(metrics.summary)
     val fuel = fuelSpendStat(metrics.fuel)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        WeekStat(Icons.Outlined.DirectionsCar, km.value, km.label, cyanAccent, Modifier.weight(1f))
-        WeekStat(Icons.Outlined.SupportAgent, helps.value, helps.label, primaryAccent, Modifier.weight(1f))
+        WeekStat(Icons.Outlined.DirectionsCar, km.value, km.label, skyAccent, Modifier.weight(1f))
+        WeekStat(Icons.Outlined.SupportAgent, helps.value, helps.label, emeraldAccent, Modifier.weight(1f))
         WeekStat(Icons.Outlined.WaterDrop, fuel.value, fuel.label, RaahiPlasmaCoral, Modifier.weight(1f), onClick = onAddFuel)
     }
 }
@@ -2837,7 +3071,7 @@ private fun PlanTripCard(
                 .clickable { onOpenActiveTrip(activeTrip.id) },
             shape = RoundedCornerShape(18.dp),
             color = if (isDark) Color(0xFF13243A) else Color(0xFFF0F9FF),
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF1E3D66) else Color(0xFF93C5FD)),
+            border = BorderStroke(1.dp, if (isDark) Color(0xFF5C2334) else Color(0xFFFDA4AF)),
             shadowElevation = 3.5.dp,
         ) {
             Row(
@@ -2848,15 +3082,15 @@ private fun PlanTripCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isDark) Color(0xFF1D3557) else Color(0xFFDBEAFE)),
+                        .background(if (isDark) Color(0xFF3D1724) else Color(0xFFFFE4E6)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Navigation, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(22.dp))
+                    Icon(Icons.Filled.Navigation, contentDescription = null, tint = Color(0xFFE11D48), modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("ACTIVE HIGHWAY TRIP", color = Color(0xFF2563EB), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                        Text("ACTIVE HIGHWAY TRIP", color = Color(0xFFE11D48), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.size(6.dp).clip(CircleShape).background(RaahiHudCyan))
                     }
@@ -2864,7 +3098,7 @@ private fun PlanTripCard(
                     Text(activeTrip.title, color = RaahiText, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = RaahiDisplayFont)
                     Text("${activeTrip.distanceKm} km · In progress", color = RaahiTextDim, fontSize = 12.sp)
                 }
-                Text("Resume →", color = Color(0xFF2563EB), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Resume →", color = Color(0xFFE11D48), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
     } else {
@@ -2918,17 +3152,21 @@ private fun PlanTripCard(
 @Composable
 private fun DailyRow(onOpenDaily: (String) -> Unit) {
     val isDark = RaahiIsDark
-    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFF2563EB)
-    val cyanAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val primaryAccent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
+    val skyAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val emeraldAccent = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
+    val tealAccent = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+    val violetAccent = if (isDark) RaahiHudViolet else Color(0xFF7C3AED)
+    val amberAccent = if (isDark) RaahiAmber else Color(0xFFD97706)
     val items = listOf(
-        BentoQuickPod("Car Health", Icons.Outlined.Favorite, cyanAccent) { onOpenDaily("report") },
-        BentoQuickPod("Paisa Bachao", Icons.Outlined.AccountBalanceWallet, primaryAccent) { onOpenDaily("paisa") },
+        BentoQuickPod("Car Health", Icons.Outlined.Favorite, emeraldAccent) { onOpenDaily("report") },
+        BentoQuickPod("Paisa Bachao", Icons.Outlined.AccountBalanceWallet, amberAccent) { onOpenDaily("paisa") },
         BentoQuickPod("Fuel Rates", Icons.Outlined.LocalGasStation, RaahiPlasmaCoral) { onOpenDaily("fuel") },
-        BentoQuickPod("Trip Logs", Icons.Outlined.History, cyanAccent) { onOpenDaily("trips") },
-        BentoQuickPod("Alerts", Icons.Outlined.Warning, RaahiAmber) { onOpenDaily("alerts") },
-        BentoQuickPod("Places", Icons.Outlined.Map, primaryAccent) { onOpenDaily("places") },
-        BentoQuickPod("Tips", Icons.Outlined.AutoAwesome, RaahiHudViolet) { onOpenDaily("tips") },
-        BentoQuickPod("Shop", Icons.Outlined.ShoppingBag, RaahiPlasmaCoral) { onOpenDaily("shop") },
+        BentoQuickPod("Trip Logs", Icons.Outlined.History, skyAccent) { onOpenDaily("trips") },
+        BentoQuickPod("Alerts", Icons.Outlined.Warning, RaahiRed) { onOpenDaily("alerts") },
+        BentoQuickPod("Places", Icons.Outlined.Map, tealAccent) { onOpenDaily("places") },
+        BentoQuickPod("Tips", Icons.Outlined.AutoAwesome, violetAccent) { onOpenDaily("tips") },
+        BentoQuickPod("Shop", Icons.Outlined.ShoppingBag, primaryAccent) { onOpenDaily("shop") },
     )
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
         items(items) { pod ->

@@ -43,12 +43,12 @@ import `in`.raahi.app.ui.theme.*
 // ---------------------------------------------------------------------------------------
 // Reference-Derived OEM Automotive Design Palette
 // ---------------------------------------------------------------------------------------
-private val CharcoalHeader = Color(0xFF080B12)
-private val HeaderPill = Color(0xFF141B29)
-private val HeaderPillBorder = Color(0xFF28344E)
-private val BrandOrange = Color(0xFF4F8BFF)
-private val DangerRed = Color(0xFFFB3758)
-private val SuccessGreen = Color(0xFF38BDF8)
+private val CharcoalHeader = Color(0xFF0A080C)
+private val HeaderPill = Color(0xFF19141F)
+private val HeaderPillBorder = Color(0xFF392838)
+private val BrandOrange = RaahiPrimary
+private val DangerRed = RaahiRed
+private val SuccessGreen = RaahiGreen
 
 @Composable
 fun MyGarageScreen(

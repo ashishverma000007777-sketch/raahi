@@ -40,7 +40,7 @@ class VehicleSetupViewModel @Inject constructor(
         if (!authRepository.hasAuthToken()) return
         viewModelScope.launch {
             if (vehicleId != null) {
-                val v = repository.getVehicleById(vehicleId) ?: repository.myVehicle()
+                val v = repository.getVehicleById(vehicleId) ?: runCatching { repository.myVehicle() }.getOrNull()
                 _prefill.value = v
             } else {
                 runCatching { repository.myVehicle() }.onSuccess { _prefill.value = it }
@@ -52,7 +52,17 @@ class VehicleSetupViewModel @Inject constructor(
         if (!authRepository.hasAuthToken()) return
         _state.value = VehicleSetupState.Saving
         viewModelScope.launch {
-            runCatching { repository.saveVehicle(req, vehicleId) }
+            runCatching {
+                val saved = repository.saveVehicle(req, vehicleId)
+                runCatching {
+                    authRepository.updateProfile(
+                        name = null,
+                        vehicleType = "${req.brand} ${req.model}".trim().take(50),
+                        vehicleReg = req.registrationNumber.trim().uppercase(),
+                    )
+                }
+                saved
+            }
                 .onSuccess { _state.value = VehicleSetupState.Saved }
                 .onFailure { e -> _state.value = VehicleSetupState.Error(e.toUserFriendlyMessage("Could not save your vehicle.")) }
         }

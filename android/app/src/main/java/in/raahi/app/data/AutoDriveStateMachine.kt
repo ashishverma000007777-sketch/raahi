@@ -38,9 +38,12 @@ class AutoDriveStateMachine(
     private val minMovingSamples: Int = 2,
     private val maxSampleGapMs: Long = Long.MAX_VALUE,
     private val confirmationTimeoutMs: Long = 2 * 60 * 1000L, // 2 min auto-dismiss for stale prompts
+    private val bluetoothDetectDurationMs: Long = 8_000L,
+    private val bluetoothDisconnectGraceMs: Long = 90_000L,
     private val onStateChanged: (oldState: AutoDriveState, newState: AutoDriveState) -> Unit = { _, _ -> },
     private val onPromptUser: (detectionId: String) -> Unit = {},
     private val onPromptExpired: () -> Unit = {},
+    private val onAutoStartTrip: (sessionId: String, source: String) -> Unit = { _, _ -> },
     private val onTripCompleted: (sessionId: String, durationMs: Long, reason: String) -> Unit = { _, _, _ -> },
     private val onSchedule15MinTimer: (sessionId: String, delayMs: Long) -> Unit = { _, _ -> },
     private val onCancel15MinTimer: (sessionId: String) -> Unit = {},
@@ -85,6 +88,15 @@ class AutoDriveStateMachine(
         private set
 
     var tripStartedAt: Long = 0L
+        private set
+
+    var isCarBluetoothConnected: Boolean = false
+        private set
+
+    var bluetoothDisconnectedAt: Long = 0L
+        private set
+
+    var activeDetectionSource: String = "GPS_ONLY"
         private set
 
     private fun transitionTo(newState: AutoDriveState) {
@@ -168,6 +180,60 @@ class AutoDriveStateMachine(
     fun onPermissionChanged(hasPermission: Boolean) = onPermissionStatusChanged(hasPermission)
 
     /**
+     * Updates whether the user's remembered vehicle Bluetooth is currently connected.
+     * - While connected, traffic signals / long jams never terminate an active trip.
+     * - When disconnected during a trip, records disconnect time so stationary parking ends the trip cleanly.
+     */
+    fun onBluetoothConnectionChanged(connected: Boolean) {
+        val now = clock()
+        isCarBluetoothConnected = connected
+        if (connected) {
+            bluetoothDisconnectedAt = 0L
+            if (state == AutoDriveState.AWAITING_USER_CONFIRMATION) {
+                val sid = confirmDrive(currentDetectionId)
+                if (sid != null) {
+                    activeDetectionSource = "BLUETOOTH_GPS"
+                    onAutoStartTrip(sid, "BLUETOOTH_GPS")
+                }
+            } else if (state == AutoDriveState.STOPPED_PENDING_COMPLETION) {
+                currentSessionId?.let { onCancel15MinTimer(it) }
+            }
+        } else if (isConfirmedDriving && bluetoothDisconnectedAt == 0L) {
+            bluetoothDisconnectedAt = now
+            if (stationarySince == 0L) {
+                stationarySince = now
+            }
+        }
+    }
+
+    /**
+     * Evaluates idle / Bluetooth-disconnect completion timeouts even when GPS updates pause.
+     */
+    fun checkTripCompletionTimeouts(): Boolean {
+        if (state != AutoDriveState.STOPPED_PENDING_COMPLETION &&
+            !(isConfirmedDriving && !isCarBluetoothConnected && bluetoothDisconnectedAt > 0L)
+        ) {
+            return false
+        }
+        val now = clock()
+        if (isCarBluetoothConnected) {
+            return false
+        }
+        if (bluetoothDisconnectedAt > 0L && stationarySince > 0L) {
+            val anchor = maxOf(stationarySince, bluetoothDisconnectedAt)
+            if ((now - anchor) >= bluetoothDisconnectGraceMs) {
+                completeCurrentTrip(reason = "BLUETOOTH_DISCONNECTED")
+                return true
+            }
+        }
+        if (stationarySince > 0L && (now - stationarySince) >= stopAutoCompletionThresholdMs) {
+            completeCurrentTrip(reason = "15_MIN_IDLE")
+            return true
+        }
+        return false
+    }
+
+    /**
      * Process new speed fix from GPS.
      */
     fun onSpeedUpdate(speedMps: Float) {
@@ -206,17 +272,33 @@ class AutoDriveStateMachine(
                     } else {
                         movingSampleCount++
                         lastMovingSampleAt = now
-                        if (now - movingSince >= detectDurationMs && movingSampleCount >= minMovingSamples) {
-                            // Continuous motion detected! Prompt the user.
-                            val detectionId = UUID.randomUUID().toString()
-                            currentDetectionId = detectionId
-                            promptDispatchedAt = now
-                            promptStationarySince = 0L
-                            movingSince = 0L
-                            movingSampleCount = 0
-                            lastMovingSampleAt = 0L
-                            transitionTo(AutoDriveState.AWAITING_USER_CONFIRMATION)
-                            onPromptUser(detectionId)
+                        val requiredDuration = if (isCarBluetoothConnected) {
+                            minOf(detectDurationMs, bluetoothDetectDurationMs)
+                        } else {
+                            detectDurationMs
+                        }
+                        if (now - movingSince >= requiredDuration && movingSampleCount >= minMovingSamples) {
+                            if (isCarBluetoothConnected) {
+                                movingSince = 0L
+                                movingSampleCount = 0
+                                lastMovingSampleAt = 0L
+                                activeDetectionSource = "BLUETOOTH_GPS"
+                                val sessionId = confirmDrive(null)
+                                if (sessionId != null) {
+                                    onAutoStartTrip(sessionId, "BLUETOOTH_GPS")
+                                }
+                            } else {
+                                // Continuous motion detected! Prompt the user.
+                                val detectionId = UUID.randomUUID().toString()
+                                currentDetectionId = detectionId
+                                promptDispatchedAt = now
+                                promptStationarySince = 0L
+                                movingSince = 0L
+                                movingSampleCount = 0
+                                lastMovingSampleAt = 0L
+                                transitionTo(AutoDriveState.AWAITING_USER_CONFIRMATION)
+                                onPromptUser(detectionId)
+                            }
                         }
                     }
                 } else {
@@ -248,16 +330,25 @@ class AutoDriveStateMachine(
                         currentSessionId?.let { onCancel15MinTimer(it) }
                         stationarySince = 0L
                     }
+                    bluetoothDisconnectedAt = 0L
                     transitionTo(AutoDriveState.ACTIVE_DRIVE)
                 } else if (speedMps < 0.8f) {
-                    // Vehicle is stopped / stationary
+                    // Vehicle is stopped / stationary (e.g., traffic signal or parked)
                     if (stationarySince == 0L) {
                         stationarySince = now
                         transitionTo(AutoDriveState.STOPPED_PENDING_COMPLETION)
-                        currentSessionId?.let { onSchedule15MinTimer(it, stopAutoCompletionThresholdMs) }
-                    } else if (now - stationarySince >= stopAutoCompletionThresholdMs) {
-                        // 15 continuous minutes stationary threshold reached!
-                        completeCurrentTrip(reason = "15_MIN_IDLE")
+                        if (!isCarBluetoothConnected) {
+                            currentSessionId?.let { onSchedule15MinTimer(it, stopAutoCompletionThresholdMs) }
+                        }
+                    } else if (!isCarBluetoothConnected) {
+                        if (bluetoothDisconnectedAt > 0L &&
+                            (now - maxOf(stationarySince, bluetoothDisconnectedAt)) >= bluetoothDisconnectGraceMs
+                        ) {
+                            completeCurrentTrip(reason = "BLUETOOTH_DISCONNECTED")
+                        } else if (now - stationarySince >= stopAutoCompletionThresholdMs) {
+                            // 15 continuous minutes stationary threshold reached!
+                            completeCurrentTrip(reason = "15_MIN_IDLE")
+                        }
                     }
                 }
                 // Speeds between 0.8 and 2.2 m/s are treated as creeping in traffic (do not complete trip).
@@ -294,6 +385,10 @@ class AutoDriveStateMachine(
         promptDispatchedAt = 0L
         promptStationarySince = 0L
         stationarySince = 0L
+        bluetoothDisconnectedAt = 0L
+        if (!isCarBluetoothConnected) {
+            activeDetectionSource = "GPS_ONLY"
+        }
         tripStartedAt = clock()
         stopStandstillRequired = false
 
@@ -366,8 +461,10 @@ class AutoDriveStateMachine(
         currentSessionId = null
         currentDetectionId = null
         stationarySince = 0L
+        bluetoothDisconnectedAt = 0L
         tripStartedAt = 0L
         movingSince = 0L
+        activeDetectionSource = "GPS_ONLY"
 
         transitionTo(AutoDriveState.COMPLETED)
         transitionTo(AutoDriveState.MONITORING)
@@ -385,6 +482,9 @@ class AutoDriveStateMachine(
         }
 
         val now = clock()
+        if (isCarBluetoothConnected) {
+            return false
+        }
         if (stationarySince == 0L || (now - stationarySince) < stopAutoCompletionThresholdMs - 2000L) {
             // Movement resumed or not yet 15 min: do not complete
             return false
@@ -404,10 +504,12 @@ class AutoDriveStateMachine(
         currentSessionId = null
         currentDetectionId = null
         stationarySince = 0L
+        bluetoothDisconnectedAt = 0L
         tripStartedAt = 0L
         movingSince = 0L
         stoppedAt = clock()
         stopStandstillRequired = false
+        activeDetectionSource = "GPS_ONLY"
 
         transitionTo(AutoDriveState.COMPLETED)
         transitionTo(AutoDriveState.MONITORING)

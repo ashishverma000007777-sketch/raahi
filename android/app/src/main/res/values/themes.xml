@@ -3,8 +3,8 @@
     <!-- Futuristic Obsidian Cockpit window theme -->
     <style name="Theme.Raahi" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/raahi_navy_background</item>
-        <item name="android:statusBarColor">@color/raahi_navy_background</item>
-        <item name="android:navigationBarColor">@color/raahi_navy_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowNoTitle">true</item>

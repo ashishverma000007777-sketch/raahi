@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -252,30 +254,73 @@ fun RaahiChip(label: String, active: Boolean, icon: ImageVector? = null, onClick
 @Composable
 fun ScoreRing(score: Int, ringSize: Dp = 56.dp, big: Boolean = false) {
     val isDark = LocalRaahiColors.current.isDark
-    val healthyColor = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
-    val trackColor = if (isDark) Color(0xFF232C40) else Color(0xFFE2E8F0)
+    val healthyColor = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
+    val trackColor = if (isDark) Color(0xFF2B2330) else Color(0xFFE8E2E5)
     val color = when {
         score >= 70 -> healthyColor
         score >= 40 -> RaahiAmber
         else -> RaahiRed
     }
     val sweep = (score.coerceIn(0, 100) / 100f) * 360f
+    val scoreFontSize = when {
+        big -> 18.sp
+        ringSize <= 48.dp -> 11.5.sp
+        else -> 13.sp
+    }
+    val labelFontSize = if (big) 9.sp else 7.sp
+
     Box(modifier = Modifier.size(ringSize), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = Stroke(width = size.minDimension * 0.13f, cap = StrokeCap.Round)
-            drawArc(color = trackColor, startAngle = -90f, sweepAngle = 360f, useCenter = false, style = stroke)
-            drawArc(color = color, startAngle = -90f, sweepAngle = sweep, useCenter = false, style = stroke)
+            val strokeWidth = size.minDimension * 0.12f
+            val inset = strokeWidth / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(
+                size.width - strokeWidth,
+                size.height - strokeWidth,
+            )
+            val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = stroke,
+            )
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = stroke,
+            )
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
             Text(
-                "$score%", color = RaahiText, fontFamily = RaahiDisplayFont,
-                fontWeight = FontWeight.Bold, fontSize = if (big) 18.sp else 13.sp,
+                text = "$score%",
+                color = RaahiText,
+                style = TextStyle(
+                    fontFamily = RaahiDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = scoreFontSize,
+                    lineHeight = scoreFontSize,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
             )
             Text(
-                if (score >= 70) "Good" else if (score >= 40) "Fair" else "Alert",
+                text = if (score >= 70) "Good" else if (score >= 40) "Fair" else "Alert",
                 color = color,
-                fontSize = if (big) 9.sp else 7.sp,
-                fontWeight = FontWeight.Bold
+                style = TextStyle(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = labelFontSize,
+                    lineHeight = labelFontSize,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
             )
         }
     }
@@ -360,7 +405,7 @@ fun Ticker(
     val tickerBorder = RaahiBorder
     val textColor = RaahiText
     val dividerColor = RaahiBorderSoft
-    val dotColor = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+    val dotColor = if (isDark) RaahiCoral else Color(0xFFE11D48)
 
     Surface(
         modifier = modifier
@@ -369,7 +414,7 @@ fun Ticker(
             .shadow(
                 elevation = if (isDark) 3.dp else 1.5.dp,
                 shape = RoundedCornerShape(16.dp),
-                spotColor = if (isDark) Color(0x1E38BDF8) else Color(0x140284C7),
+                spotColor = if (isDark) Color(0x22FF4D5A) else Color(0x14E11D48),
                 ambientColor = Color(0x08000000)
             )
             .clip(RoundedCornerShape(16.dp))
@@ -384,12 +429,12 @@ fun Ticker(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Compact LIVE indicator badge with Sky Cyan telemetry accent
-            val liveAccent = if (isDark) RaahiHudCyan else Color(0xFF0284C7)
+            // Compact LIVE indicator badge anchored to the reddish brand palette
+            val liveAccent = if (isDark) RaahiCoral else Color(0xFFE11D48)
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = if (isDark) Color(0xFF0E2236) else Color(0xFFE0F2FE),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1D4366) else Color(0xFFBAE6FD)),
+                color = if (isDark) Color(0xFF2B141D) else Color(0xFFFFE9EE),
+                border = BorderStroke(1.dp, if (isDark) Color(0xFF542231) else Color(0xFFFECDD3)),
                 modifier = Modifier.padding(end = 10.dp)
             ) {
                 Row(
@@ -549,13 +594,13 @@ fun RaahiBottomNavBar(
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalRaahiColors.current.isDark
-    val navBg = if (isDark) Color(0xF50B0F19) else Color(0xF8FFFFFF)
+    val navBg = if (isDark) Color(0xF5120D14) else Color(0xF8FFFFFF)
     val borderBrush = if (isDark) {
         Brush.horizontalGradient(
-            listOf(Color(0x4038BDF8), Color(0x20FFFFFF), Color(0x4D4F8BFF))
+            listOf(Color(0x45FF4D5A), Color(0x20FFFFFF), Color(0x45FF8A2B))
         )
     } else {
-        SolidColor(Color(0xFFD5DFEC))
+        SolidColor(Color(0xFFE7D7DC))
     }
 
     Box(
@@ -567,7 +612,7 @@ fun RaahiBottomNavBar(
             .shadow(
                 elevation = if (isDark) 18.dp else 8.dp,
                 shape = RoundedCornerShape(31.dp),
-                spotColor = if (isDark) Color(0x384F8BFF) else Color(0x18000000),
+                spotColor = if (isDark) Color(0x38FF4D5A) else Color(0x18000000),
             )
             .clip(RoundedCornerShape(31.dp))
             .background(navBg)
@@ -661,7 +706,7 @@ fun FuturisticHudBackdrop(
         if (isDark) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x1838BDF8), Color.Transparent),
+                    colors = listOf(Color(0x16FF4D5A), Color.Transparent),
                     center = Offset(w * 0.14f, h * 0.08f),
                     radius = w * 0.72f,
                 ),
@@ -670,7 +715,7 @@ fun FuturisticHudBackdrop(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x164F8BFF), Color.Transparent),
+                    colors = listOf(Color(0x128B5CF6), Color.Transparent),
                     center = Offset(w * 0.86f, h * 0.36f),
                     radius = w * 0.68f,
                 ),
@@ -1036,7 +1081,7 @@ fun RaahiTripCard(
                             shape = RoundedCornerShape(6.dp),
                             color = when (trip.status) {
                                 "COMPLETED" -> if (isDark) Color(0xFF0F2638) else Color(0xFFE0F2FE)
-                                "IN_PROGRESS" -> if (isDark) Color(0xFF162544) else Color(0xFFEAF3FF)
+                                "IN_PROGRESS" -> if (isDark) Color(0xFF2B141D) else Color(0xFFFFE9EE)
                                 else -> RaahiGlassStrong
                             }
                         ) {
@@ -1044,7 +1089,7 @@ fun RaahiTripCard(
                                 text = trip.status.replace("_", " "),
                                 color = when (trip.status) {
                                     "COMPLETED" -> skyAccent
-                                    "IN_PROGRESS" -> if (isDark) RaahiPrimary else Color(0xFF2563EB)
+                                    "IN_PROGRESS" -> if (isDark) RaahiPrimary else Color(0xFFE11D48)
                                     else -> RaahiText
                                 },
                                 fontWeight = FontWeight.Bold,

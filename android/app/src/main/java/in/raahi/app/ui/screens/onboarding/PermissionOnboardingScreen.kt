@@ -6,14 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,19 +23,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AltRoute
-import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.BluetoothConnected
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,40 +50,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import `in`.raahi.app.ui.components.FuturisticHudBackdrop
+import `in`.raahi.app.ui.theme.LocalRaahiColors
 import `in`.raahi.app.ui.theme.RaahiBg
 import `in`.raahi.app.ui.theme.RaahiBg2
 import `in`.raahi.app.ui.theme.RaahiBodyFont
-import `in`.raahi.app.ui.theme.RaahiBrandGradient
+import `in`.raahi.app.ui.theme.RaahiBorderSoft
 import `in`.raahi.app.ui.theme.RaahiDisplayFont
-import `in`.raahi.app.ui.theme.RaahiElectricLime
-import `in`.raahi.app.ui.theme.RaahiGlass
-import `in`.raahi.app.ui.theme.RaahiGlassBorderBrush
 import `in`.raahi.app.ui.theme.RaahiGreen
-import `in`.raahi.app.ui.theme.RaahiHudCyan
-import `in`.raahi.app.ui.theme.RaahiLimeGradient
-import `in`.raahi.app.ui.theme.RaahiLimeInk
 import `in`.raahi.app.ui.theme.RaahiOrange
+import `in`.raahi.app.ui.theme.RaahiPrimary
 import `in`.raahi.app.ui.theme.RaahiText
 import `in`.raahi.app.ui.theme.RaahiTextDim
 
 /**
- * Futuristic 2-screen Permission Flow (GPS Telemetry + Live Alerts).
+ * Clean 3-step Permission Onboarding (Location, Bluetooth Auto-Drive, Live Notifications).
  */
 @Composable
 fun PermissionOnboardingScreen(
@@ -93,43 +82,63 @@ fun PermissionOnboardingScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var hasLocation by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        )
+    fun checkLocationGranted(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun checkBluetoothGranted(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+
+    fun checkNotificationGranted(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+
+    var hasLocation by remember { mutableStateOf(checkLocationGranted()) }
+    var hasBluetooth by remember { mutableStateOf(checkBluetoothGranted()) }
+    var hasNotification by remember { mutableStateOf(checkNotificationGranted()) }
+
+    fun nextNeededStep(after: Int): Int? = when {
+        after < 0 && !hasLocation -> 0
+        after < 1 && !hasBluetooth -> 1
+        after < 2 && !hasNotification -> 2
+        else -> null
     }
 
-    var hasNotification by remember {
-        mutableStateOf(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            } else {
-                true
-            }
-        )
-    }
-
-    var step by remember { mutableIntStateOf(if (hasLocation) 1 else 0) }
+    var step by remember { mutableIntStateOf(nextNeededStep(-1) ?: 2) }
 
     fun completeOnboarding() {
         context.getSharedPreferences("raahi_onboarding", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("permissions_onboarded", true)
             .apply()
+        `in`.raahi.app.data.AutoDriveCoordinator.ensureMonitoringActive(context, fromForeground = true)
         onDone()
+    }
+
+    fun advanceFrom(current: Int) {
+        val next = nextNeededStep(current)
+        if (next == null) completeOnboarding() else step = next
+    }
+
+    LaunchedEffect(Unit) {
+        if (hasLocation && hasBluetooth && hasNotification) {
+            completeOnboarding()
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                hasLocation = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                hasNotification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                } else {
-                    true
-                }
+                hasLocation = checkLocationGranted()
+                hasBluetooth = checkBluetoothGranted()
+                hasNotification = checkNotificationGranted()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -139,7 +148,12 @@ fun PermissionOnboardingScreen(
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         hasLocation = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        step = 1
+        advanceFrom(0)
+    }
+
+    val bluetoothLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasBluetooth = granted
+        advanceFrom(1)
     }
 
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -147,296 +161,213 @@ fun PermissionOnboardingScreen(
         completeOnboarding()
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(RaahiBg)) {
-        FuturisticHudBackdrop()
+    val stepNumber = step + 1
+    val palette = LocalRaahiColors.current
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(0.50f).fillMaxWidth()) {
-                if (step == 0) {
-                    HudLocationRadarIllustration()
-                } else {
-                    HudNotificationsIllustration()
-                }
+    Surface(modifier = Modifier.fillMaxSize(), color = RaahiBg) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                Text(
+                    text = "PERMISSIONS · STEP $stepNumber OF 3",
+                    color = RaahiOrange,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { stepNumber / 3f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = RaahiPrimary,
+                    trackColor = RaahiBorderSoft,
+                )
             }
 
+            // Center visual card
             Surface(
-                modifier = Modifier
-                    .weight(0.50f)
-                    .fillMaxWidth(),
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
                 color = RaahiBg2,
-                border = BorderStroke(1.dp, RaahiGlassBorderBrush),
-                shadowElevation = 14.dp,
+                border = BorderStroke(1.dp, RaahiBorderSoft),
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                        .fillMaxWidth()
+                        .padding(24.dp),
                 ) {
-                    if (step == 0) {
-                        Column {
-                            Text(
-                                text = "GPS TELEMETRY",
-                                color = RaahiHudCyan,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Allow location access",
-                                color = RaahiText,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = RaahiDisplayFont,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = "Raahi locks onto your GPS coordinates to dispatch nearest helpers and share live tracking during an active job.",
-                                color = RaahiTextDim,
-                                fontSize = 14.5.sp,
-                                lineHeight = 21.sp,
-                                fontFamily = RaahiBodyFont,
-                            )
-                            Spacer(Modifier.height(20.dp))
-                            PermissionBulletRow(icon = Icons.Outlined.GpsFixed, text = "Pinpoint pickup, even on highways")
-                            Spacer(Modifier.height(12.dp))
-                            PermissionBulletRow(icon = Icons.Outlined.VerifiedUser, text = "Encrypted & shared only during active jobs")
-                        }
+                    val (icon, title, subtitle, bullets) = when (step) {
+                        0 -> Quadruple(
+                            Icons.Outlined.GpsFixed,
+                            "Location & Drive Access",
+                            "Used to connect nearby highway helpers, measure trip distances accurately, and power automatic drive tracking.",
+                            listOf(
+                                Icons.Outlined.GpsFixed to "Exact pickup coordinates during roadside help",
+                                Icons.Outlined.DirectionsCar to "Signal-safe GPS trip distance logging",
+                                Icons.Outlined.VerifiedUser to "Shared only when you request help or start a trip",
+                            ),
+                        )
+                        1 -> Quadruple(
+                            Icons.Outlined.BluetoothConnected,
+                            "Car Bluetooth Detection",
+                            "Let Raahi recognize your paired car audio or hands-free unit so drives start and log to your odometer automatically.",
+                            listOf(
+                                Icons.Outlined.BluetoothConnected to "Identifies your remembered car Bluetooth",
+                                Icons.Outlined.DirectionsCar to "Avoids duplicate or false walking trips",
+                                Icons.Outlined.Shield to "No audio recording — connection state only",
+                            ),
+                        )
+                        else -> Quadruple(
+                            Icons.Outlined.NotificationsActive,
+                            "Live Job & Trip Alerts",
+                            "Receive instant alerts when a helper accepts your request, a driver expresses interest, or an urgent job arrives.",
+                            listOf(
+                                Icons.Outlined.NotificationsActive to "Real-time pickup and arrival notifications",
+                                Icons.Outlined.DirectionsCar to "Immediate trip & booking updates",
+                                Icons.Outlined.VerifiedUser to "Full-screen alerts only for urgent jobs",
+                            ),
+                        )
+                    }
 
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .shadow(12.dp, RoundedCornerShape(16.dp), spotColor = RaahiElectricLime.copy(alpha = 0.45f))
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(RaahiLimeGradient)
-                                    .clickable {
-                                        if (hasLocation) {
-                                            step = 1
-                                        } else {
-                                            locationLauncher.launch(
-                                                arrayOf(
-                                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                                                )
-                                            )
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "Allow while using the app",
-                                    color = RaahiLimeInk,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFamily = RaahiDisplayFont,
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = "Not now",
-                                color = RaahiHudCyan,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { step = 1 }
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                            )
-                        }
-                    } else {
-                        Column {
-                            Text(
-                                text = "LIVE DISPATCH ALERTS",
-                                color = RaahiHudCyan,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Stay updated on every job",
-                                color = RaahiText,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = RaahiDisplayFont,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = "Get real-time alerts when a helper locks onto your request, arrives nearby, or responds to your intercity trip.",
-                                color = RaahiTextDim,
-                                fontSize = 14.5.sp,
-                                lineHeight = 21.sp,
-                                fontFamily = RaahiBodyFont,
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.selectionBg)
+                            .border(1.dp, RaahiPrimary.copy(alpha = 0.25f), RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = RaahiPrimary, modifier = Modifier.size(30.dp))
+                    }
 
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .shadow(12.dp, RoundedCornerShape(16.dp), spotColor = RaahiElectricLime.copy(alpha = 0.45f))
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(RaahiLimeGradient)
-                                    .clickable {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotification) {
-                                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        } else {
-                                            completeOnboarding()
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "Turn on notifications",
-                                    color = RaahiLimeInk,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFamily = RaahiDisplayFont,
-                                )
+                    Spacer(Modifier.height(20.dp))
+
+                    Text(
+                        text = title,
+                        color = RaahiText,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = RaahiDisplayFont,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = subtitle,
+                        color = RaahiTextDim,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontFamily = RaahiBodyFont,
+                    )
+
+                    Spacer(Modifier.height(20.dp))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        bullets.forEach { (bIcon, bText) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(RaahiGreen.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(bIcon, contentDescription = null, tint = RaahiGreen, modifier = Modifier.size(15.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(text = bText, color = RaahiText, fontSize = 13.5.sp, fontFamily = RaahiBodyFont)
                             }
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = "Maybe later",
-                                color = RaahiHudCyan,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { completeOnboarding() }
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                            )
                         }
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun PermissionBulletRow(icon: ImageVector, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = RaahiHudCyan, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(text = text, color = RaahiText, fontSize = 14.5.sp, fontFamily = RaahiBodyFont)
-    }
-}
-
-@Composable
-private fun HudLocationRadarIllustration() {
-    val infiniteTransition = rememberInfiniteTransition(label = "permRadar")
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.7f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
-        label = "permPulse",
-    )
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val c = Offset(size.width * 0.5f, size.height * 0.55f)
-            drawCircle(
-                color = Color(0xFF00E5FF).copy(alpha = (0.30f * (1.3f - pulse)).coerceIn(0f, 0.30f)),
-                radius = 105.dp.toPx() * pulse,
-                center = c,
-            )
-            drawCircle(Color(0x2200E5FF), radius = 78.dp.toPx(), center = c, style = Stroke(1.5.dp.toPx()))
-            drawCircle(Color(0x3300E5FF), radius = 44.dp.toPx(), center = c)
-        }
-        Icon(
-            imageVector = Icons.Filled.LocationOn,
-            contentDescription = null,
-            tint = RaahiHudCyan,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(top = 18.dp)
-                .size(48.dp),
-        )
-    }
-}
-
-@Composable
-private fun HudNotificationsIllustration() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        HudNotificationCard(
-            icon = Icons.Outlined.Build,
-            tint = RaahiOrange,
-            title = "Gurpreet accepted your request",
-            subtitle = "Arriving in 6 min · Tyre puncture",
-            time = "NOW",
-        )
-        Spacer(Modifier.height(12.dp))
-        HudNotificationCard(
-            icon = Icons.Outlined.AltRoute,
-            tint = RaahiHudCyan,
-            title = "New interest on your trip",
-            subtitle = "Rajinder wants to drive Chandigarh → Delhi",
-            time = "2M",
-        )
-        Spacer(Modifier.height(12.dp))
-        HudNotificationCard(
-            icon = Icons.Outlined.AccountBalanceWallet,
-            tint = RaahiGreen,
-            title = "₹480 credited",
-            subtitle = "Job #RA-20481 completed",
-            time = "1H",
-        )
-    }
-}
-
-@Composable
-private fun HudNotificationCard(
-    icon: ImageVector,
-    tint: Color,
-    title: String,
-    subtitle: String,
-    time: String,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = RaahiGlass,
-        border = BorderStroke(1.dp, RaahiGlassBorderBrush),
-        shadowElevation = 6.dp,
-    ) {
-        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tint.copy(alpha = 0.16f))
-                    .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
+            // Bottom Actions
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Button(
+                    onClick = {
+                        when (step) {
+                            0 -> {
+                                if (hasLocation) {
+                                    advanceFrom(0)
+                                } else {
+                                    val perms = buildList {
+                                        add(Manifest.permission.ACCESS_FINE_LOCATION)
+                                        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                            add(Manifest.permission.ACTIVITY_RECOGNITION)
+                                        }
+                                    }.toTypedArray()
+                                    locationLauncher.launch(perms)
+                                }
+                            }
+                            1 -> {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasBluetooth) {
+                                    bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                } else {
+                                    advanceFrom(1)
+                                }
+                            }
+                            else -> {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotification) {
+                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    completeOnboarding()
+                                }
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RaahiPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
                 ) {
-                    Text(title, color = RaahiText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(time, color = RaahiHudCyan, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = when (step) {
+                            0 -> "Allow Location Access"
+                            1 -> "Allow Bluetooth Access"
+                            else -> "Enable Notifications"
+                        },
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = RaahiDisplayFont,
+                    )
                 }
-                Spacer(Modifier.height(3.dp))
-                Text(subtitle, color = RaahiTextDim, fontSize = 12.5.sp)
+
+                Spacer(Modifier.height(6.dp))
+
+                TextButton(
+                    onClick = {
+                        if (step < 2) advanceFrom(step) else completeOnboarding()
+                    },
+                ) {
+                    Text(
+                        text = "Maybe later",
+                        color = RaahiTextDim,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
 }
+
+private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D,
+)

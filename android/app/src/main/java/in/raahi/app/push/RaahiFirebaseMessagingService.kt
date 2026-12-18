@@ -5,7 +5,10 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import `in`.raahi.app.data.AuthRepository
+import `in`.raahi.app.data.InAppNotificationPopupManager
 import `in`.raahi.app.data.IncomingJobAlertManager
+import `in`.raahi.app.data.NotificationPopupCategory
+import `in`.raahi.app.data.RaahiNotificationPopupData
 import `in`.raahi.app.network.JobDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +20,7 @@ class RaahiFirebaseMessagingService : FirebaseMessagingService() {
 
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var incomingJobAlertManager: IncomingJobAlertManager
+    @Inject lateinit var popupManager: InAppNotificationPopupManager
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
@@ -75,18 +79,24 @@ class RaahiFirebaseMessagingService : FirebaseMessagingService() {
             val tripId = data["tripId"].orEmpty()
             val title = message.notification?.title ?: data["title"] ?: "New Intercity Trip Available"
             val body = message.notification?.body ?: data["body"] ?: "A new intercity trip has been posted. Tap to view details and apply."
-            RaahiNotifications.showIntercityAlert(applicationContext, title, body, tripId, data)
+            val trayId = RaahiNotifications.showIntercityAlert(applicationContext, title, body, tripId, data)
+            popupManager.showOnReceipt(
+                RaahiNotificationPopupData(
+                    id = "intercity:$tripId",
+                    category = NotificationPopupCategory.INTERCITY_TRIP,
+                    title = title,
+                    body = body,
+                    route = if (tripId.isNotBlank()) "intercity_detail/$tripId" else "intercity_marketplace",
+                    actionLabel = "View Trip",
+                    trayNotificationId = trayId,
+                )
+            )
             return
         }
 
-        // Notification-only payloads are shown automatically by the system when the app is
-        // backgrounded, but NOT when foregrounded — that gap is what RaahiNotifications.show
-        // closes. Every push this backend actually sends (see NotificationService.java) sets
-        // both notification.title/body AND a data payload, so falling back to the data map's
-        // own title/body (when a message is data-only) covers both real shapes without
-        // fabricating content that wasn't sent.
         val title = message.notification?.title ?: data["title"] ?: "Raahi"
         val body = message.notification?.body ?: data["body"] ?: return
-        RaahiNotifications.show(applicationContext, title, body, data)
+        val trayId = RaahiNotifications.show(applicationContext, title, body, data)
+        popupManager.showOnReceipt(RaahiNotifications.toPopupData(title, body, data, trayNotificationId = trayId))
     }
 }

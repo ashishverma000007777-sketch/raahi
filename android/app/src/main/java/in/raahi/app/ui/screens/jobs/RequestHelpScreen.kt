@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TwoWheeler
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,6 +92,7 @@ import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.MapView
 import com.google.android.gms.maps.MapsInitializer
 import com.google.android.gms.maps.model.LatLng as GoogleLatLng
+import `in`.raahi.app.data.VehicleCategory
 import `in`.raahi.app.ui.components.FuturisticHudBackdrop
 import `in`.raahi.app.ui.components.rememberLocationPermissionState
 import `in`.raahi.app.ui.theme.RaahiBg
@@ -192,18 +194,26 @@ fun RequestHelpScreen(
     BackHandler(onBack = ::handleBack)
 
     val selectedProblemObj = PROBLEM_TYPES.firstOrNull { it.id == state.selectedProblem } ?: PROBLEM_TYPES[1]
+    val isBike = state.vehicleCategory == VehicleCategory.BIKE
 
-    fun buildSummaryLine(): String = when (selectedProblemObj.id) {
-        "breakdown" -> "Breakdown · ${breakdownIssues.joinToString(", ").ifBlank { "Vehicle breakdown" }}"
-        "puncture" -> "Tyre · ${tyreIssues.firstOrNull() ?: "Puncture"}, ${whichTyre.lowercase()}"
-        "battery" -> "Battery · ${batteryIssues.firstOrNull() ?: "Jump-start"} ($batteryAge)"
-        "fuel" -> "Fuel · $fuelType ($fuelQty)"
-        "towing" -> "Towing · $towType"
-        else -> "Other · $otherIssue"
+    fun buildSummaryLine(): String {
+        val vehTag = if (isBike) "Bike" else state.vehicleCategory.label
+        return when (selectedProblemObj.id) {
+            "breakdown" -> "$vehTag · ${breakdownIssues.joinToString(", ").ifBlank { "Vehicle breakdown" }}"
+            "puncture" -> {
+                val pos = if (isBike) (if (whichTyre.startsWith("Front", true)) "front tyre" else "rear tyre") else whichTyre.lowercase()
+                "$vehTag Tyre · ${tyreIssues.firstOrNull() ?: "Puncture"}, $pos"
+            }
+            "battery" -> "$vehTag Battery · ${batteryIssues.firstOrNull() ?: "Jump-start"} ($batteryAge)"
+            "fuel" -> "$vehTag Fuel · $fuelType ($fuelQty)"
+            "towing" -> "$vehTag Towing · $towType"
+            else -> "$vehTag · $otherIssue"
+        }
     }
 
     fun buildCompiledNote(): String {
         val parts = mutableListOf<String>()
+        parts += if (isBike) "[BIKE / 2-WHEELER]" else "[${state.vehicleCategory.id}]"
         when (selectedProblemObj.id) {
             "breakdown" -> {
                 if (breakdownIssues.isNotEmpty()) parts += breakdownIssues.joinToString(", ")
@@ -211,8 +221,14 @@ fun RequestHelpScreen(
             }
             "puncture" -> {
                 parts += tyreIssues.joinToString(", ").ifBlank { "Puncture" }
-                parts += "Tyre: $whichTyre"
-                parts += if (hasUsableSpare) "Spare tyre available in boot" else "No usable spare tyre"
+                if (isBike) {
+                    val bikeTyrePos = if (whichTyre.startsWith("Front", true)) "Front Tyre" else "Rear Tyre"
+                    parts += "Tyre: $bikeTyrePos"
+                    parts += if (hasUsableSpare) "Tubeless tyre" else "Tube tyre"
+                } else {
+                    parts += "Tyre: $whichTyre"
+                    parts += if (hasUsableSpare) "Spare tyre available in boot" else "No usable spare tyre"
+                }
             }
             "battery" -> {
                 parts += batteryIssues.joinToString(", ").ifBlank { "Jump-start" }
@@ -387,6 +403,45 @@ fun RequestHelpScreen(
                         LaunchedEffect(Unit) {
                             if (state.selectedProblem == null) viewModel.selectProblem("puncture")
                         }
+                        Text(
+                            text = "VEHICLE TYPE",
+                            color = RaahiTextFaint,
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                VehicleCategory.BIKE to "Bike / Scooter",
+                                VehicleCategory.CAR to "Car / SUV",
+                                VehicleCategory.VAN to "Van",
+                            ).forEach { (cat, label) ->
+                                NavyOptionPill(
+                                    label = label,
+                                    selected = state.vehicleCategory == cat,
+                                    onClick = {
+                                        viewModel.setVehicleCategory(cat)
+                                        if (cat == VehicleCategory.BIKE) {
+                                            if (towType == "Flatbed tow (recommended)") towType = "Bike pickup van / carrier"
+                                            if (fuelQty == "5 litres" || fuelQty == "15 litres") fuelQty = "2 litres"
+                                            fuelType = "Petrol"
+                                            if (breakdownIssues == setOf("Engine won’t start")) breakdownIssues = setOf("Bike won’t start")
+                                        } else {
+                                            if (towType == "Bike pickup van / carrier") towType = "Flatbed tow (recommended)"
+                                            if (fuelQty == "1 litre" || fuelQty == "2 litres") fuelQty = "5 litres"
+                                            if (breakdownIssues == setOf("Bike won’t start")) breakdownIssues = setOf("Engine won’t start")
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             PROBLEM_TYPES.chunked(2).forEach { pair ->
                                 Row(
@@ -423,12 +478,21 @@ fun RequestHelpScreen(
 
                         when (selectedProblemObj.id) {
                             "breakdown" -> {
-                                val options = listOf(
-                                    "Engine won’t start",
-                                    "Overheating / smoke",
-                                    "Warning light on dashboard",
-                                    "Strange noise or vibration",
-                                )
+                                val options = if (isBike) {
+                                    listOf(
+                                        "Bike won’t start",
+                                        "Chain snapped or jammed",
+                                        "Clutch / accelerator cable",
+                                        "Overheating or warning light",
+                                    )
+                                } else {
+                                    listOf(
+                                        "Engine won’t start",
+                                        "Overheating / smoke",
+                                        "Warning light on dashboard",
+                                        "Strange noise or vibration",
+                                    )
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     options.forEach { opt ->
                                         val checked = opt in breakdownIssues
@@ -505,7 +569,11 @@ fun RequestHelpScreen(
                             }
 
                             "puncture" -> {
-                                val options = listOf("Puncture", "Flat tyre", "Tyre burst", "Wheel change only")
+                                val options = if (isBike) {
+                                    listOf("Tubeless puncture", "Tube puncture / burst", "Valve or air leak", "Tyre / wheel check")
+                                } else {
+                                    listOf("Puncture", "Flat tyre", "Tyre burst", "Wheel change only")
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     options.forEach { opt ->
                                         val checked = opt in tyreIssues
@@ -518,7 +586,7 @@ fun RequestHelpScreen(
                                 }
                                 Spacer(Modifier.height(18.dp))
                                 Text(
-                                    text = "Do you have a usable spare?",
+                                    text = if (isBike) "What type of tyre is it?" else "Do you have a usable spare?",
                                     color = RaahiText,
                                     fontSize = 15.5.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -530,13 +598,13 @@ fun RequestHelpScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     NavyOptionPill(
-                                        label = "Yes, spare is fine",
+                                        label = if (isBike) "Tubeless tyre" else "Yes, spare is fine",
                                         selected = hasUsableSpare,
                                         onClick = { hasUsableSpare = true },
                                         modifier = Modifier.weight(1.3f),
                                     )
                                     NavyOptionPill(
-                                        label = "No spare",
+                                        label = if (isBike) "Tube tyre" else "No spare",
                                         selected = !hasUsableSpare,
                                         onClick = { hasUsableSpare = false },
                                         modifier = Modifier.weight(0.9f),
@@ -552,10 +620,17 @@ fun RequestHelpScreen(
                                     letterSpacing = 1.sp,
                                 )
                                 Spacer(Modifier.height(10.dp))
-                                InteractiveTyreAxleSelector(
-                                    selectedPos = whichTyre,
-                                    onSelect = { whichTyre = it },
-                                )
+                                if (isBike) {
+                                    InteractiveBikeTyreSelector(
+                                        selectedPos = if (whichTyre.startsWith("Front", true)) "Front Tyre" else "Rear Tyre",
+                                        onSelect = { whichTyre = it },
+                                    )
+                                } else {
+                                    InteractiveTyreAxleSelector(
+                                        selectedPos = whichTyre,
+                                        onSelect = { whichTyre = it },
+                                    )
+                                }
                                 Spacer(Modifier.height(16.dp))
                                 VehicleSummaryCard(
                                     title = state.vehicleTitle ?: "Your vehicle",
@@ -565,7 +640,11 @@ fun RequestHelpScreen(
                             }
 
                             "battery" -> {
-                                val options = listOf("Jump-start", "Battery replacement", "Loose or corroded terminal")
+                                val options = if (isBike) {
+                                    listOf("Jump-start / push-start", "Self-starter / relay issue", "Battery replacement")
+                                } else {
+                                    listOf("Jump-start", "Battery replacement", "Loose or corroded terminal")
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     options.forEach { opt ->
                                         val checked = opt in batteryIssues
@@ -632,7 +711,11 @@ fun RequestHelpScreen(
                             }
 
                             "fuel" -> {
-                                val options = listOf("Petrol", "Diesel", "CNG (tow to nearest station)")
+                                val options = if (isBike) {
+                                    listOf("Petrol")
+                                } else {
+                                    listOf("Petrol", "Diesel", "CNG (tow to nearest station)")
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     options.forEach { opt ->
                                         AssistanceCheckCard(
@@ -655,7 +738,8 @@ fun RequestHelpScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    listOf("5 litres", "10 litres", "15 litres").forEach { qty ->
+                                    val qtyList = if (isBike) listOf("1 litre", "2 litres", "5 litres") else listOf("5 litres", "10 litres", "15 litres")
+                                    qtyList.forEach { qty ->
                                         NavyOptionPill(
                                             label = qty,
                                             selected = fuelQty == qty,
@@ -698,11 +782,20 @@ fun RequestHelpScreen(
                             }
 
                             "towing" -> {
-                                val options = listOf(
-                                    "Flatbed tow (recommended)",
-                                    "Wheel-lift tow",
-                                    "Accident recovery",
-                                )
+                                val options = if (isBike) {
+                                    listOf(
+                                        "Bike pickup van / carrier",
+                                        "Push / tow to nearest bike garage",
+                                        "Accident recovery",
+                                    )
+                                } else {
+                                    listOf(
+                                        "Flatbed tow (recommended)",
+                                        "Wheel-lift tow",
+                                        "Car tow-cable / strap tow",
+                                        "Accident recovery",
+                                    )
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     options.forEach { opt ->
                                         AssistanceCheckCard(
@@ -1455,6 +1548,51 @@ private fun BentoProblemCard(
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 14.sp,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InteractiveBikeTyreSelector(
+    selectedPos: String,
+    onSelect: (String) -> Unit,
+) {
+    val isDark = RaahiIsDark
+    val activeAccent = if (isDark) RaahiElectricLime else RaahiLimeDark
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = RaahiGlass,
+        border = BorderStroke(1.dp, RaahiBorder),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.weight(1f).height(1.dp).background(RaahiBorder))
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(activeAccent.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Outlined.TwoWheeler, contentDescription = null, tint = activeAccent, modifier = Modifier.size(15.dp))
+                    Text("2-WHEELER AXLE", color = activeAccent, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                }
+                Box(Modifier.weight(1f).height(1.dp).background(RaahiBorder))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NavyOptionPill("Front Tyre", selectedPos == "Front Tyre", { onSelect("Front Tyre") }, Modifier.weight(1f))
+                NavyOptionPill("Rear Tyre", selectedPos == "Rear Tyre", { onSelect("Rear Tyre") }, Modifier.weight(1f))
             }
         }
     }

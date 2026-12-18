@@ -141,14 +141,14 @@ private fun FuelRateCard(rate: FuelRateDto) {
             if (isLive) {
                 Row(
                     modifier = Modifier
-                        .background(Color(0xFF0E2236), RoundedCornerShape(6.dp))
-                        .border(1.dp, Color(0xFF1D4366), RoundedCornerShape(6.dp))
+                        .background(Color(0xFF2B141D), RoundedCornerShape(6.dp))
+                        .border(1.dp, Color(0xFF542231), RoundedCornerShape(6.dp))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(RaahiHudCyan))
-                    Text("LIVE", color = RaahiHudCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(RaahiCoral))
+                    Text("LIVE", color = RaahiCoral, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

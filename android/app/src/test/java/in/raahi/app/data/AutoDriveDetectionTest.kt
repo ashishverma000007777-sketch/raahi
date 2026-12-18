@@ -312,23 +312,23 @@ class AutoDriveDetectionTest {
         val sm = AutoDriveStateMachine(
             clock = { currentTime },
             speedThresholdMps = 2.78f,
-            detectDurationMs = 60_000L,
-            minMovingSamples = 6,
-            maxSampleGapMs = 15_000L,
+            detectDurationMs = 20_000L,
+            minMovingSamples = 4,
+            maxSampleGapMs = 12_000L,
             onPromptUser = { prompts++ },
         )
 
-        // Single noisy fix at t=0, then 65s gap, then single noisy fix -> must NOT trigger
+        // Single noisy fix at t=0, then 25s gap, then single noisy fix -> must NOT trigger
         sm.onSpeedUpdate(4.0f)
-        currentTime += 65_000L
+        currentTime += 25_000L
         sm.onSpeedUpdate(4.0f)
         assertEquals(0, prompts)
         assertEquals(AutoDriveState.MONITORING, sm.state)
 
-        // Continuous real driving (>= 6 fixes over 60s with <= 15s gaps) -> MUST trigger
-        repeat(6) {
-            currentTime += 11_000L
-            sm.onSpeedUpdate(8.0f)
+        // Continuous real driving (>= 4 fixes over > 20s with <= 12s gaps at >= 10 km/h) -> MUST trigger
+        repeat(4) {
+            currentTime += 7_000L
+            sm.onSpeedUpdate(3.5f)
         }
         assertEquals(1, prompts)
         assertEquals(AutoDriveState.AWAITING_USER_CONFIRMATION, sm.state)
@@ -355,5 +355,118 @@ class AutoDriveDetectionTest {
         assertEquals(1, expired)
         assertEquals(AutoDriveState.MONITORING, sm.state)
         assertNull(sm.currentDetectionId)
+    }
+
+    @Test
+    fun testBluetoothPlusGpsSpeedAutoStartsTripWithoutPrompt() {
+        var autoStartedSession: String? = null
+        var autoStartedSource: String? = null
+        val sm = AutoDriveStateMachine(
+            clock = { currentTime },
+            speedThresholdMps = 2.78f,
+            detectDurationMs = 15_000L,
+            bluetoothDetectDurationMs = 8_000L,
+            minMovingSamples = 2,
+            onPromptUser = { promptCount++ },
+            onAutoStartTrip = { sid, src ->
+                autoStartedSession = sid
+                autoStartedSource = src
+            },
+        )
+
+        // Car Bluetooth connects while parked (0 speed) -> must NOT start yet
+        sm.onBluetoothConnectionChanged(true)
+        sm.onSpeedUpdate(0.0f)
+        assertEquals(AutoDriveState.MONITORING, sm.state)
+        assertNull(autoStartedSession)
+
+        // Vehicle starts driving > 10 km/h for >= 8s -> auto-starts immediately without prompt!
+        sm.onSpeedUpdate(4.2f)
+        currentTime += 9_000L
+        sm.onSpeedUpdate(6.5f)
+
+        assertEquals(0, promptCount)
+        assertNotNull(autoStartedSession)
+        assertEquals("BLUETOOTH_GPS", autoStartedSource)
+        assertEquals(AutoDriveState.ACTIVE_DRIVE, sm.state)
+        assertTrue(sm.isConfirmedDriving)
+    }
+
+    @Test
+    fun testTrafficSignalsNeverTerminateTripWhileCarBluetoothConnected() {
+        var completedReason: String? = null
+        val sm = AutoDriveStateMachine(
+            clock = { currentTime },
+            speedThresholdMps = 2.78f,
+            bluetoothDetectDurationMs = 5_000L,
+            bluetoothDisconnectGraceMs = 90_000L,
+            stopAutoCompletionThresholdMs = 15 * 60_000L,
+            minMovingSamples = 2,
+            onTripCompleted = { _, _, reason -> completedReason = reason },
+        )
+
+        sm.onBluetoothConnectionChanged(true)
+        sm.onSpeedUpdate(5.0f)
+        currentTime += 6_000L
+        sm.onSpeedUpdate(5.5f)
+        assertEquals(AutoDriveState.ACTIVE_DRIVE, sm.state)
+
+        // Stopped at long traffic signal for 4 minutes while car BT stays connected
+        sm.onSpeedUpdate(0.0f)
+        currentTime += 4 * 60_000L
+        sm.onSpeedUpdate(0.0f)
+        assertFalse(sm.checkTripCompletionTimeouts())
+        assertNull(completedReason)
+        assertTrue(sm.isConfirmedDriving)
+
+        // Even after 18 minutes in extreme jam with BT still connected, trip must remain alive
+        currentTime += 14 * 60_000L
+        sm.onSpeedUpdate(0.0f)
+        assertFalse(sm.checkTripCompletionTimeouts())
+        assertNull(completedReason)
+        assertTrue(sm.isConfirmedDriving)
+
+        // Traffic moves again -> seamlessly back to ACTIVE_DRIVE
+        sm.onSpeedUpdate(4.5f)
+        assertEquals(AutoDriveState.ACTIVE_DRIVE, sm.state)
+
+        // User parks and turns off car (BT disconnects) and stays stationary for 95s -> trip completes cleanly
+        sm.onSpeedUpdate(0.0f)
+        sm.onBluetoothConnectionChanged(false)
+        currentTime += 95_000L
+        assertTrue(sm.checkTripCompletionTimeouts())
+        assertEquals("BLUETOOTH_DISCONNECTED", completedReason)
+        assertEquals(AutoDriveState.MONITORING, sm.state)
+    }
+
+    @Test
+    fun testTemporaryGpsLossDoesNotDropActiveDrive() {
+        var completedReason: String? = null
+        val sm = AutoDriveStateMachine(
+            clock = { currentTime },
+            speedThresholdMps = 2.78f,
+            bluetoothDetectDurationMs = 5_000L,
+            bluetoothDisconnectGraceMs = 90_000L,
+            stopAutoCompletionThresholdMs = 15 * 60_000L,
+            minMovingSamples = 2,
+            onTripCompleted = { _, _, reason -> completedReason = reason },
+        )
+
+        sm.onBluetoothConnectionChanged(true)
+        sm.onSpeedUpdate(6.0f)
+        currentTime += 6_000L
+        sm.onSpeedUpdate(7.0f)
+        assertEquals(AutoDriveState.ACTIVE_DRIVE, sm.state)
+
+        // 90s tunnel GPS blackout (no speed callbacks at all)
+        currentTime += 90_000L
+        assertFalse(sm.checkTripCompletionTimeouts())
+        assertNull(completedReason)
+        assertEquals(AutoDriveState.ACTIVE_DRIVE, sm.state)
+
+        // GPS signal returns at highway speed
+        sm.onSpeedUpdate(12.0f)
+        assertEquals(AutoDriveState.ACTIVE_DRIVE, sm.state)
+        assertTrue(sm.isConfirmedDriving)
     }
 }

@@ -104,14 +104,14 @@ object RaahiTypeScale {
     val SurfaceElevated @androidx.compose.runtime.Composable get() = RaahiGlass
     val BackgroundSubtle @androidx.compose.runtime.Composable get() = RaahiBg
     val BorderSubtle @androidx.compose.runtime.Composable get() = RaahiBorderSoft
-    val AccentNavy = Color(0xFF0F1420)
+    val AccentNavy = Color(0xFF131018)
     val AccentTeal = Color(0xFF38BDF8)
-    val AccentAmber = Color(0xFF4F8BFF)
-    val AccentSecondaryTeal = Color(0xFF38BDF8)
-    val AccentButton = Color(0xFF4F8BFF)
-    val AccentMint = Color(0x2638BDF8)
-    val AccentLight = Color(0x264F8BFF)
+    val AccentAmber = Color(0xFFFF8A2B)
+    val AccentSecondaryTeal = Color(0xFFA78BFA)
+    val AccentButton = Color(0xFFFF4D5A)
+    val AccentMint = Color(0x2610B981)
+    val AccentLight = Color(0x26FF4D5A)
     val ActionDestructive = Color(0xFFFB3758)
-    val StatusOnline = Color(0xFF38BDF8)
-    val StatusWarning = Color(0xFFFBBF24)
+    val StatusOnline = Color(0xFF10B981)
+    val StatusWarning = Color(0xFFFF9E2C)
 }

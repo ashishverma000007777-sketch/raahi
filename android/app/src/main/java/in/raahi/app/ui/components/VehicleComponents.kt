@@ -52,9 +52,9 @@ private val VehicleTextSecondaryLight = Color(0xFF475569)
 private val VehicleTextSecondaryDark = Color(0xFFA3B1C6)
 private val VehicleTextMuted = Color(0xFF7B8BA3)
 
-private val VehicleBrandOrange = Color(0xFFFF7833)
-private val VehicleButtonOrange = Color(0xFFFF7833)
-private val VehicleSuccessGreen = Color(0xFF38BDF8)
+private val VehicleBrandOrange = Color(0xFFFF8A2B)
+private val VehicleButtonOrange = Color(0xFFFF4D5A)
+private val VehicleSuccessGreen = Color(0xFFFF6B57)
 private val VehicleHsrpBlue = Color(0xFF003399)
 
 // ---------------------------------------------------------------------------------------
@@ -233,8 +233,8 @@ fun VehicleStatusBadge(
         Surface(
             modifier = modifier,
             shape = RoundedCornerShape(4.dp),
-            color = Color(0x2938BDF8),
-            border = BorderStroke(0.8.dp, Color(0x8038BDF8))
+            color = Color(0x2610B981),
+            border = BorderStroke(0.8.dp, Color(0x8010B981))
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
@@ -245,7 +245,7 @@ fun VehicleStatusBadge(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = RaahiHudCyan,
+                        tint = Color(0xFF10B981),
                         modifier = Modifier.size(10.dp)
                     )
                 }
@@ -253,7 +253,7 @@ fun VehicleStatusBadge(
                     text = label,
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = RaahiHudCyan,
+                    color = Color(0xFF10B981),
                     letterSpacing = 0.3.sp
                 )
             }
@@ -262,8 +262,8 @@ fun VehicleStatusBadge(
         Surface(
             modifier = modifier,
             shape = RoundedCornerShape(6.dp),
-            color = Color(0xFFE0F2FE),
-            border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+            color = Color(0xFFECFDF5),
+            border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
@@ -274,7 +274,7 @@ fun VehicleStatusBadge(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = Color(0xFF0284C7),
+                        tint = Color(0xFF059669),
                         modifier = Modifier.size(11.dp)
                     )
                 }
@@ -282,7 +282,7 @@ fun VehicleStatusBadge(
                     text = label,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0369A1),
+                    color = Color(0xFF047857),
                     letterSpacing = 0.4.sp
                 )
             }

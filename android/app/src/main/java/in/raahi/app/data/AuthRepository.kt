@@ -3,6 +3,7 @@ package `in`.raahi.app.data
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
 import com.google.firebase.FirebaseNetworkException
@@ -42,6 +43,7 @@ class AuthRepository @Inject constructor(
     private val firebaseAuth: FirebaseAuth?,
     private val api: RaahiApi,
     private val tokenManager: TokenManager,
+    @ApplicationContext private val context: Context,
 ) {
     companion object {
         private const val TAG = "AuthRepository"
@@ -145,13 +147,23 @@ class AuthRepository @Inject constructor(
         return signInWithCredential(credential)
     }
 
+    fun checkPhoneAllowedOnDevice(rawPhone: String?): String? =
+        DeviceIdentityProvider.checkPhoneAllowedOnDevice(context, rawPhone)
+
     suspend fun signInWithCredential(credential: PhoneAuthCredential): SignInResult {
         val auth = firebaseAuth ?: throw IllegalStateException(DEFAULT_UNAVAILABLE_MSG)
         val authResult = auth.signInWithCredential(credential).await()
         val idToken = authResult.user?.getIdToken(false)?.await()?.token
             ?: throw IllegalStateException("Firebase sign-in succeeded but no ID token was returned")
 
-        val data = apiCall { api.verify(VerifyRequest(idToken = idToken)) }
+        val deviceId = DeviceIdentityProvider.getDeviceId(context)
+        val data = try {
+            apiCall { api.verify(VerifyRequest(idToken = idToken, deviceId = deviceId)) }
+        } catch (e: Throwable) {
+            firebaseAuth.signOut()
+            throw e
+        }
+        DeviceIdentityProvider.recordSignedInAccount(context, data.user.id, data.user.phone)
         tokenManager.saveToken(data.token)
         return SignInResult(data.token, data.isNewUser, data.user)
     }

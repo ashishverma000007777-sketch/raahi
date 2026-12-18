@@ -24,6 +24,7 @@ sealed class WsEvent {
     data class JobHelperLocation(val jobId: String, val lat: Double, val lng: Double) : WsEvent()
     data class SosNearbyAlert(val sosId: String, val lat: Double, val lng: Double) : WsEvent()
     data class JobNewRequest(val job: JobDto) : WsEvent()
+    data class IntercityNewTrip(val tripId: String, val title: String, val body: String) : WsEvent()
 }
 
 enum class WsConnectionState { DISCONNECTED, CONNECTING, CONNECTED }
@@ -149,6 +150,17 @@ class RaahiWebSocketClient @Inject constructor(
             "sos:nearby_alert" -> WsEvent.SosNearbyAlert(
                 sosId = data.get("sosId").asString, lat = data.get("lat").asDouble, lng = data.get("lng").asDouble,
             )
+            "intercity_new_trip" -> {
+                val tripId = data.get("id")?.asString ?: data.get("tripId")?.asString ?: ""
+                val from = data.get("pickupCity")?.asString ?: "Origin"
+                val to = data.get("destCity")?.asString ?: "Destination"
+                val fare = data.get("fare")?.asString ?: ""
+                WsEvent.IntercityNewTrip(
+                    tripId = tripId,
+                    title = "New Intercity Trip: $from → $to",
+                    body = if (fare.isNotBlank()) "₹$fare · Tap to view & apply" else "Tap to view details & apply",
+                )
+            }
             else -> null
         }
     }.onFailure {
