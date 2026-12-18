@@ -55,8 +55,8 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         this.hashSalt = (hashSalt == null || hashSalt.isBlank()) ? "raahi-aadhaar-default-salt" : hashSalt;
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(10000);
-        factory.setReadTimeout(45000);
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(20000);
         this.restTemplate = new RestTemplate(factory);
     }
 
@@ -113,7 +113,7 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
 
         for (String candidateModel : candidates) {
             String url = endpoint + "/" + apiVersion + "/models/" + candidateModel + ":generateContent";
-            Map<String, Object> body = buildRequestBody(prompt, contentType, base64, true);
+            Map<String, Object> body = buildRequestBody(candidateModel, prompt, contentType, base64, true);
             try {
                 JsonNode response = restTemplate.postForObject(url, new HttpEntity<>(body, headers), JsonNode.class);
                 String rawJson = extractTextFromGeminiResponse(response);
@@ -125,15 +125,17 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
                 return evaluateAiJson(docType, rawJson, expectedProfileName);
             } catch (HttpStatusCodeException e) {
                 int status = e.getStatusCode().value();
-                lastHttpStatus = status;
+                if (!"timeout".equals(lastFailureKind)) {
+                    lastHttpStatus = status;
+                }
                 String errBody = e.getResponseBodyAsString();
                 log.warn("Gemini model {} returned HTTP {} for {}: {}",
                         candidateModel, status, docType,
                         errBody != null ? errBody.substring(0, Math.min(300, errBody.length())) : e.getMessage());
                 if (status == 400) {
-                    // Retry same model once without responseMimeType in case JSON mode isn't supported
+                    // Retry same model once without responseMimeType/thinkingConfig in case rejected
                     try {
-                        Map<String, Object> plainBody = buildRequestBody(prompt, contentType, base64, false);
+                        Map<String, Object> plainBody = buildRequestBody(candidateModel, prompt, contentType, base64, false);
                         JsonNode retryResp = restTemplate.postForObject(url, new HttpEntity<>(plainBody, headers), JsonNode.class);
                         String retryText = extractTextFromGeminiResponse(retryResp);
                         if (retryText != null && !retryText.isBlank()) {
@@ -155,11 +157,11 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
             }
         }
 
-        if (lastHttpStatus != null) {
-            return unavailableResult("AI document verification temporarily unavailable (HTTP " + lastHttpStatus + "). Please try again.");
-        }
         if ("timeout".equals(lastFailureKind)) {
             return unavailableResult("AI document verification timed out. Please upload a clearer photo and try again.");
+        }
+        if (lastHttpStatus != null) {
+            return unavailableResult("AI document verification temporarily unavailable (HTTP " + lastHttpStatus + "). Please try again.");
         }
         return unavailableResult("AI document verification is temporarily unavailable. Please try again.");
     }
@@ -169,7 +171,7 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         if (model != null && !model.isBlank() && !"gemini-1.5-flash".equalsIgnoreCase(model)) {
             list.add(model);
         }
-        for (String fallback : List.of("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")) {
+        for (String fallback : List.of("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash")) {
             if (!list.contains(fallback)) {
                 list.add(fallback);
             }
@@ -178,14 +180,21 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
     }
 
     private static Map<String, Object> buildRequestBody(
+            String candidateModel,
             String prompt,
             String contentType,
             String base64,
             boolean jsonMimeType
     ) {
-        Map<String, Object> genConfig = jsonMimeType
-                ? Map.of("temperature", 0.0, "maxOutputTokens", 2048, "responseMimeType", "application/json")
-                : Map.of("temperature", 0.0, "maxOutputTokens", 2048);
+        java.util.LinkedHashMap<String, Object> genConfig = new java.util.LinkedHashMap<>();
+        genConfig.put("temperature", 0.0);
+        genConfig.put("maxOutputTokens", 500);
+        if (jsonMimeType) {
+            genConfig.put("responseMimeType", "application/json");
+            if (candidateModel != null && candidateModel.contains("2.5")) {
+                genConfig.put("thinkingConfig", Map.of("thinkingBudget", 0));
+            }
+        }
 
         return Map.of(
                 "contents", List.of(Map.of(

@@ -137,7 +137,7 @@ class GeminiDocumentVerificationProviderTest {
         ObjectMapper mapper = new ObjectMapper();
 
         when(rt.postForObject(
-                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"),
+                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent"),
                 any(HttpEntity.class),
                 eq(JsonNode.class)
         )).thenThrow(HttpClientErrorException.create(
@@ -159,7 +159,7 @@ class GeminiDocumentVerificationProviderTest {
             """);
 
         when(rt.postForObject(
-                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"),
+                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"),
                 any(HttpEntity.class),
                 eq(JsonNode.class)
         )).thenReturn(okResp);
