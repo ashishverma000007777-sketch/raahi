@@ -234,4 +234,41 @@ class VehicleControllerDriveAndOnboardingTest {
         assertTrue(res.success);
         verify(serviceRecordRepository, times(1)).save(any(VehicleServiceRecord.class));
     }
+
+    @Test
+    void manualOdometerEditAndUpsertAllowLowerCorrectedReading() {
+        Vehicle v = new Vehicle();
+        v.setUser(user);
+        v.setBrand("Hyundai");
+        v.setModel("Creta");
+        v.setModelYear(2023);
+        v.setFuelType(Vehicle.FuelType.PETROL);
+        v.setRegistrationNumber("DL01EF5678");
+        v.setOdometerKm(45000);
+        try {
+            var idField = Vehicle.class.getDeclaredField("id");
+            idField.setAccessible(true);
+            idField.set(v, UUID.randomUUID());
+        } catch (Exception ignored) {}
+        when(vehicleRepository.findByUserId(userId)).thenReturn(Optional.of(v));
+        when(vehicleRepository.save(any(Vehicle.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateOdometerRequest odoReq = new UpdateOdometerRequest();
+        odoReq.odometerKm = 15000;
+        ApiResponse<VehicleDto> odoRes = controller.updateOdometer(principal, odoReq);
+        assertTrue(odoRes.success);
+        assertEquals(15000, odoRes.data.odometerKm);
+
+        UpsertVehicleRequest upsertReq = new UpsertVehicleRequest();
+        upsertReq.brand = "Hyundai";
+        upsertReq.model = "Creta";
+        upsertReq.modelYear = 2023;
+        upsertReq.fuelType = "PETROL";
+        upsertReq.registrationNumber = "DL01EF5678";
+        upsertReq.odometerKm = 12000;
+        ApiResponse<VehicleDto> upsertRes = controller.upsert(principal, upsertReq);
+        assertTrue(upsertRes.success);
+        assertEquals(12000, upsertRes.data.odometerKm);
+        verify(odometerLogRepository, times(2)).save(any(VehicleOdometerLog.class));
+    }
 }

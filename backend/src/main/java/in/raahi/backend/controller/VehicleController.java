@@ -102,15 +102,10 @@ public class VehicleController {
             return nv;
         });
 
-        // A brand-new vehicle ALWAYS gets its initial odometer reading logged (even 0 km), and an
-        // edit can never move the odometer backwards — the same rule PUT /me/odometer enforces.
+        // A brand-new vehicle always gets its initial odometer logged, and manual edits via
+        // PUT /me may correct a mistyped reading up or down. Automatic/log paths still guard
+        // against accidental decreases via OdometerRules.advances.
         boolean isNew = v.getId() == null;
-        if (!isNew && OdometerRules.isDecrease(v.getOdometerKm(), req.odometerKm)) {
-            throw ApiException.badRequest(
-                    "ODOMETER_DECREASED",
-                    "New odometer (" + req.odometerKm + " km) is lower than the current reading (" + v.getOdometerKm() + " km)"
-            );
-        }
         boolean odometerChanged = isNew || v.getOdometerKm() == null || !v.getOdometerKm().equals(req.odometerKm);
 
         v.setBrand(req.brand.trim());
@@ -177,16 +172,8 @@ public class VehicleController {
 
         Vehicle v = requireVehicle(principal);
 
-        // "Validate that the new odometer value does not move backwards unless an authorized
-        // correction flow exists" — no correction flow exists yet, so backward moves are
-        // simply rejected rather than silently allowed or fabricated around.
-        if (v.getOdometerKm() != null && req.odometerKm < v.getOdometerKm()) {
-            throw ApiException.badRequest(
-                    "ODOMETER_DECREASED",
-                    "New odometer (" + req.odometerKm + " km) is lower than the current reading (" + v.getOdometerKm() + " km)"
-            );
-        }
-
+        // Allow manual odometer corrections (including lowering a mistyped reading).
+        // Automatic drive sync and fuel/service logs still use OdometerRules.advances.
         v.setOdometerKm(req.odometerKm);
         v.setOdometerUpdatedAt(Instant.now());
         v.setUpdatedAt(Instant.now());
