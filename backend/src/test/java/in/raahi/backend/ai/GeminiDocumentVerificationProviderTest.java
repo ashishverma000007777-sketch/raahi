@@ -1,11 +1,23 @@
 package in.raahi.backend.ai;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import in.raahi.backend.entity.VerificationDocument;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class GeminiDocumentVerificationProviderTest {
 
@@ -117,5 +129,57 @@ class GeminiDocumentVerificationProviderTest {
         );
         assertFalse(res.valid());
         assertEquals(VerificationDocument.AiStatus.UNAVAILABLE, res.aiStatus());
+    }
+
+    @Test
+    void fallsBackToActiveGeminiModelWhenFirstModelReturns404() throws Exception {
+        RestTemplate rt = mock(RestTemplate.class);
+        ObjectMapper mapper = new ObjectMapper();
+
+        when(rt.postForObject(
+                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"),
+                any(HttpEntity.class),
+                eq(JsonNode.class)
+        )).thenThrow(HttpClientErrorException.create(
+                HttpStatus.NOT_FOUND, "Not Found", HttpHeaders.EMPTY,
+                "{\"error\":{\"message\":\"Model not found\"}}".getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8
+        ));
+
+        JsonNode okResp = mapper.readTree("""
+            {
+              "candidates": [{
+                "content": {
+                  "parts": [{
+                    "text": "{\\"isTargetDocument\\":true,\\"detectedType\\":\\"SELFIE\\",\\"extractedName\\":null,\\"aadhaarNumber\\":null,\\"isTamperedOrScreenshot\\":false,\\"reason\\":\\"Clear live selfie\\"}"
+                  }]
+                }
+              }]
+            }
+            """);
+
+        when(rt.postForObject(
+                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"),
+                any(HttpEntity.class),
+                eq(JsonNode.class)
+        )).thenReturn(okResp);
+
+        var fallbackProvider = new GeminiDocumentVerificationProvider(
+                "test-api-key",
+                "gemini-1.5-flash",
+                "v1beta",
+                "https://generativelanguage.googleapis.com",
+                "unit-test-salt",
+                rt
+        );
+
+        var res = fallbackProvider.verifyDocument(
+                VerificationDocument.DocType.SELFIE,
+                new byte[]{1, 2, 3},
+                "image/jpeg",
+                "Harpreet Singh"
+        );
+        assertTrue(res.valid());
+        assertEquals("SELFIE", res.detectedDocument());
     }
 }

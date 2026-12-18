@@ -11,6 +11,8 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import java.nio.charset.StandardCharsets;
@@ -53,8 +55,8 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         this.hashSalt = (hashSalt == null || hashSalt.isBlank()) ? "raahi-aadhaar-default-salt" : hashSalt;
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(6000);
-        factory.setReadTimeout(25000);
+        factory.setConnectTimeout(10000);
+        factory.setReadTimeout(45000);
         this.restTemplate = new RestTemplate(factory);
     }
 
@@ -98,11 +100,94 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
             );
         }
 
-        String url = endpoint + "/" + apiVersion + "/models/" + model + ":generateContent";
         String base64 = Base64.getEncoder().encodeToString(imageBytes);
         String prompt = buildPrompt(docType);
 
-        Map<String, Object> body = Map.of(
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("x-goog-api-key", apiKey);
+
+        List<String> candidates = candidateModels();
+        Integer lastHttpStatus = null;
+        String lastFailureKind = null;
+
+        for (String candidateModel : candidates) {
+            String url = endpoint + "/" + apiVersion + "/models/" + candidateModel + ":generateContent";
+            Map<String, Object> body = buildRequestBody(prompt, contentType, base64, true);
+            try {
+                JsonNode response = restTemplate.postForObject(url, new HttpEntity<>(body, headers), JsonNode.class);
+                String rawJson = extractTextFromGeminiResponse(response);
+                if (rawJson == null || rawJson.isBlank()) {
+                    log.warn("Gemini model {} returned empty text for {}", candidateModel, docType);
+                    lastFailureKind = "empty_response";
+                    continue;
+                }
+                return evaluateAiJson(docType, rawJson, expectedProfileName);
+            } catch (HttpStatusCodeException e) {
+                int status = e.getStatusCode().value();
+                lastHttpStatus = status;
+                String errBody = e.getResponseBodyAsString();
+                log.warn("Gemini model {} returned HTTP {} for {}: {}",
+                        candidateModel, status, docType,
+                        errBody != null ? errBody.substring(0, Math.min(300, errBody.length())) : e.getMessage());
+                if (status == 400) {
+                    // Retry same model once without responseMimeType in case JSON mode isn't supported
+                    try {
+                        Map<String, Object> plainBody = buildRequestBody(prompt, contentType, base64, false);
+                        JsonNode retryResp = restTemplate.postForObject(url, new HttpEntity<>(plainBody, headers), JsonNode.class);
+                        String retryText = extractTextFromGeminiResponse(retryResp);
+                        if (retryText != null && !retryText.isBlank()) {
+                            return evaluateAiJson(docType, retryText, expectedProfileName);
+                        }
+                    } catch (Exception retryEx) {
+                        log.warn("Fallback plain request for {} failed: {}", candidateModel, retryEx.getMessage());
+                    }
+                }
+                if (status == 401 || status == 403) {
+                    return unavailableResult("AI document verification rejected by provider (HTTP " + status + "). Check GEMINI_API_KEY permissions.");
+                }
+            } catch (ResourceAccessException e) {
+                lastFailureKind = "timeout";
+                log.warn("Gemini model {} network/timeout failure for {}: {}", candidateModel, docType, e.getMessage());
+            } catch (Exception e) {
+                lastFailureKind = "error";
+                log.warn("Gemini model {} unexpected failure for {}: {}", candidateModel, docType, e.getMessage());
+            }
+        }
+
+        if (lastHttpStatus != null) {
+            return unavailableResult("AI document verification temporarily unavailable (HTTP " + lastHttpStatus + "). Please try again.");
+        }
+        if ("timeout".equals(lastFailureKind)) {
+            return unavailableResult("AI document verification timed out. Please upload a clearer photo and try again.");
+        }
+        return unavailableResult("AI document verification is temporarily unavailable. Please try again.");
+    }
+
+    private List<String> candidateModels() {
+        List<String> list = new ArrayList<>();
+        if (model != null && !model.isBlank() && !"gemini-1.5-flash".equalsIgnoreCase(model)) {
+            list.add(model);
+        }
+        for (String fallback : List.of("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")) {
+            if (!list.contains(fallback)) {
+                list.add(fallback);
+            }
+        }
+        return list;
+    }
+
+    private static Map<String, Object> buildRequestBody(
+            String prompt,
+            String contentType,
+            String base64,
+            boolean jsonMimeType
+    ) {
+        Map<String, Object> genConfig = jsonMimeType
+                ? Map.of("temperature", 0.0, "maxOutputTokens", 2048, "responseMimeType", "application/json")
+                : Map.of("temperature", 0.0, "maxOutputTokens", 2048);
+
+        return Map.of(
                 "contents", List.of(Map.of(
                         "role", "user",
                         "parts", List.of(
@@ -113,28 +198,8 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
                                 ))
                         )
                 )),
-                "generationConfig", Map.of(
-                        "temperature", 0.0,
-                        "maxOutputTokens", 450,
-                        "responseMimeType", "application/json"
-                )
+                "generationConfig", genConfig
         );
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("x-goog-api-key", apiKey);
-
-        try {
-            JsonNode response = restTemplate.postForObject(url, new HttpEntity<>(body, headers), JsonNode.class);
-            String rawJson = extractTextFromGeminiResponse(response);
-            if (rawJson == null || rawJson.isBlank()) {
-                return unavailableResult("AI could not inspect this image. Please upload a clearer photo.");
-            }
-            return evaluateAiJson(docType, rawJson, expectedProfileName);
-        } catch (Exception e) {
-            log.warn("Gemini document verification failed for {}: {}", docType, e.getMessage());
-            return unavailableResult("AI document verification is temporarily unavailable. Please try again.");
-        }
     }
 
     private VerificationResult unavailableResult(String msg) {
