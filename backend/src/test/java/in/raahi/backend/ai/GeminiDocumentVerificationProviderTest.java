@@ -137,7 +137,7 @@ class GeminiDocumentVerificationProviderTest {
         ObjectMapper mapper = new ObjectMapper();
 
         when(rt.postForObject(
-                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent"),
+                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"),
                 any(HttpEntity.class),
                 eq(JsonNode.class)
         )).thenThrow(HttpClientErrorException.create(
@@ -159,7 +159,7 @@ class GeminiDocumentVerificationProviderTest {
             """);
 
         when(rt.postForObject(
-                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"),
+                eq("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"),
                 any(HttpEntity.class),
                 eq(JsonNode.class)
         )).thenReturn(okResp);
@@ -181,5 +181,35 @@ class GeminiDocumentVerificationProviderTest {
         );
         assertTrue(res.valid());
         assertEquals("SELFIE", res.detectedDocument());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void configuredGemini38UsesLowThinkingLevelAndStaysFirst() {
+        var customProvider = new GeminiDocumentVerificationProvider(
+                "test-api-key",
+                "gemini-3.8-flash",
+                "v1beta",
+                "https://generativelanguage.googleapis.com",
+                "unit-test-salt",
+                mock(RestTemplate.class)
+        );
+        assertEquals("gemini-3.8-flash", customProvider.candidateModels().get(0));
+
+        var body38 = GeminiDocumentVerificationProvider.buildRequestBody(
+                "gemini-3.8-flash", "prompt", "image/jpeg", "abc", true
+        );
+        var genConfig38 = (java.util.Map<String, Object>) body38.get("generationConfig");
+        var thinking38 = (java.util.Map<String, Object>) genConfig38.get("thinkingConfig");
+        assertEquals("LOW", thinking38.get("thinkingLevel"));
+        assertFalse(thinking38.containsKey("thinkingBudget"));
+
+        var body25 = GeminiDocumentVerificationProvider.buildRequestBody(
+                "gemini-2.5-flash", "prompt", "image/jpeg", "abc", true
+        );
+        var genConfig25 = (java.util.Map<String, Object>) body25.get("generationConfig");
+        var thinking25 = (java.util.Map<String, Object>) genConfig25.get("thinkingConfig");
+        assertEquals(0, thinking25.get("thinkingBudget"));
+        assertFalse(thinking25.containsKey("thinkingLevel"));
     }
 }
