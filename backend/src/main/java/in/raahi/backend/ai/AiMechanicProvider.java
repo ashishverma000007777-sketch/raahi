@@ -1,6 +1,7 @@
 package in.raahi.backend.ai;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The Android client never sees an AI provider key or calls the provider directly — every
@@ -17,6 +18,16 @@ public interface AiMechanicProvider {
      * provider is configured or the call fails — callers must surface that honestly rather
      * than inventing a fallback answer. */
     String complete(List<ChatTurn> history) throws AiUnavailableException;
+
+    /** Streams incremental reply text chunks via {@code onChunk} as they arrive from the
+     * provider, returning the full concatenated reply when complete. */
+    default String streamComplete(List<ChatTurn> history, Consumer<String> onChunk) throws AiUnavailableException {
+        String full = complete(history);
+        if (full != null && !full.isEmpty() && onChunk != null) {
+            onChunk.accept(full);
+        }
+        return full;
+    }
 
     /** True only when a real provider credential is configured. Does NOT prove the provider
      * is reachable right now — a failed call still surfaces as AiUnavailableException. */

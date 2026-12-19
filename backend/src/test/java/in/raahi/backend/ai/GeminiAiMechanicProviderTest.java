@@ -231,4 +231,29 @@ class GeminiAiMechanicProviderTest {
             assertNotNull(bean, "GeminiAiMechanicProvider must be cleanly instantiated by Spring container");
         }
     }
+
+    @Test
+    void testCandidateModelsSkipRetiredDefaultsAndDisableThinkingForFastChat() {
+        GeminiAiMechanicProvider provider = new GeminiAiMechanicProvider("valid-key", "gemini-1.5-flash");
+        List<String> candidates = provider.candidateModels();
+        assertFalse(candidates.contains("gemini-1.5-flash"));
+        assertFalse(candidates.contains("gemini-2.0-flash"));
+        assertEquals("gemini-2.5-flash-lite", candidates.get(0));
+
+        @SuppressWarnings("unchecked")
+        var body25 = (java.util.Map<String, Object>) GeminiAiMechanicProvider.buildRequestBody(
+                "gemini-2.5-flash-lite",
+                List.of(new AiMechanicProvider.ChatTurn("user", "Tyre flat")),
+                true
+        ).get("generationConfig");
+        assertEquals(java.util.Map.of("thinkingBudget", 0), body25.get("thinkingConfig"));
+
+        @SuppressWarnings("unchecked")
+        var body3 = (java.util.Map<String, Object>) GeminiAiMechanicProvider.buildRequestBody(
+                "gemini-3.8-flash",
+                List.of(new AiMechanicProvider.ChatTurn("user", "Engine noise")),
+                true
+        ).get("generationConfig");
+        assertEquals(java.util.Map.of("thinkingLevel", "LOW"), body3.get("thinkingConfig"));
+    }
 }

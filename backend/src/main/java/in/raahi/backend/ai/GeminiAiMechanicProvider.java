@@ -14,13 +14,23 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 @Component
 public class GeminiAiMechanicProvider implements AiMechanicProvider {
     private static final Logger log = LoggerFactory.getLogger(GeminiAiMechanicProvider.class);
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     // Raahi's AI Mechanic system prompt: general roadside guidance only, never a confident
     // diagnosis, always defers to a real mechanic for anything beyond basic troubleshooting.
@@ -32,24 +42,32 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
         anything involving brakes, steering, fuel leaks, smoke, fire, or that you are not
         confident is safe to diagnose over chat, clearly recommend they stop driving and
         contact a real mechanic or use Raahi's Roadside Help / SOS feature. Keep replies
-        short and practical, in simple English (or Hindi if the user writes in Hindi).
+        short, scannable, and practical in simple English (or Hinglish/Hindi if the user writes in Hindi).
         """;
 
     public static final String DEFAULT_MODEL = "gemini-1.5-flash";
     public static final String DEFAULT_API_VERSION = "v1beta";
     public static final String DEFAULT_ENDPOINT = "https://generativelanguage.googleapis.com";
+    private static final List<String> FAST_CHAT_MODELS = List.of(
+            "gemini-2.5-flash-lite",
+            "gemini-3.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-3.8-flash"
+    );
 
     public static final String FRIENDLY_UNAVAILABLE_MESSAGE =
             "AI Mechanic is temporarily busy. Please try again in a moment, or use Roadside Help / Nearby Mechanics.";
 
     private static final int MAX_ATTEMPTS = 2;
-    private static final long INITIAL_BACKOFF_MS = 600;
+    private static final long INITIAL_BACKOFF_MS = 400;
+    private static final int MAX_OUTPUT_TOKENS = 450;
 
     private final String apiKey;
     private final String model;
     private final String apiVersion;
     private final String endpoint;
     private final RestTemplate restTemplate;
+    private final HttpClient httpClient;
 
     @Autowired
     public GeminiAiMechanicProvider(
@@ -62,11 +80,11 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
         this.model = sanitizeModel(model);
         this.apiVersion = sanitizeApiVersion(apiVersion);
         this.endpoint = sanitizeEndpoint(endpoint);
-        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
-                new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(5000);
-        factory.setReadTimeout(20000);
-        this.restTemplate = new RestTemplate(factory);
+        this.restTemplate = null;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .version(HttpClient.Version.HTTP_1_1)
+                .build();
     }
 
     public GeminiAiMechanicProvider(String apiKey, String model) {
@@ -79,6 +97,7 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
         this.apiVersion = sanitizeApiVersion(apiVersion);
         this.endpoint = sanitizeEndpoint(endpoint);
         this.restTemplate = restTemplate;
+        this.httpClient = null;
     }
 
     public static String sanitizeModel(String rawModel) {
@@ -89,8 +108,6 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
         if (clean.startsWith("models/")) {
             clean = clean.substring("models/".length());
         }
-        // If an invalid or non-existent model (such as "skimaki-agy-cheap" or placeholder) is provided,
-        // log a warning and fall back to the verified, supported model.
         if ("skimaki-agy-cheap".equalsIgnoreCase(clean) || clean.toLowerCase().contains("skimaki")) {
             log.warn("Invalid Gemini model '{}' detected. Automatically falling back to verified model '{}'",
                     rawModel, DEFAULT_MODEL);
@@ -104,7 +121,6 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
             return DEFAULT_API_VERSION;
         }
         String clean = rawApiVersion.trim().replaceAll("^/+|/+$", "");
-        // If an invalid API version like "v1main" is encountered, fall back to "v1beta"
         if ("v1main".equalsIgnoreCase(clean) || clean.toLowerCase().contains("main")) {
             log.warn("Invalid Gemini API version '{}' detected. Falling back to '{}'", rawApiVersion, DEFAULT_API_VERSION);
             return DEFAULT_API_VERSION;
@@ -129,8 +145,214 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
     @Override
     public String providerName() { return "gemini"; }
 
+    /** Ordered list of fast chat models — skips retired 1.5/2.0 defaults and tries lite/non-thinking flash first. */
+    List<String> candidateModels() {
+        List<String> list = new ArrayList<>();
+        // Always prefer fast lite models first when the configured model is a retired default
+        if (model != null && !model.isBlank()
+                && !"gemini-1.5-flash".equalsIgnoreCase(model)
+                && !"gemini-2.0-flash".equalsIgnoreCase(model)) {
+            list.add(model);
+        }
+        for (String fast : FAST_CHAT_MODELS) {
+            if (!list.contains(fast)) {
+                list.add(fast);
+            }
+        }
+        return list;
+    }
+
+    static Map<String, Object> buildRequestBody(String candidateModel, List<ChatTurn> history, boolean includeThinkingConfig) {
+        List<Map<String, Object>> contents = new ArrayList<>();
+        for (ChatTurn turn : history) {
+            String geminiRole = "assistant".equals(turn.role()) ? "model" : "user";
+            contents.add(Map.of("role", geminiRole, "parts", List.of(Map.of("text", turn.content()))));
+        }
+        if (contents.isEmpty()) {
+            contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", "Hello"))));
+        }
+
+        LinkedHashMap<String, Object> genConfig = new LinkedHashMap<>();
+        genConfig.put("maxOutputTokens", MAX_OUTPUT_TOKENS);
+        genConfig.put("temperature", 0.2);
+        if (includeThinkingConfig && candidateModel != null) {
+            if (candidateModel.contains("2.5")) {
+                genConfig.put("thinkingConfig", Map.of("thinkingBudget", 0));
+            } else if (candidateModel.contains("gemini-3") || candidateModel.contains("3.")) {
+                genConfig.put("thinkingConfig", Map.of("thinkingLevel", "LOW"));
+            }
+        }
+
+        return Map.of(
+                "systemInstruction", Map.of("parts", List.of(Map.of("text", SYSTEM_PROMPT))),
+                "contents", contents,
+                "generationConfig", genConfig
+        );
+    }
+
     @Override
     public String complete(List<ChatTurn> history) throws AiUnavailableException {
+        if (restTemplate != null) {
+            return completeWithRestTemplate(history);
+        }
+        return streamComplete(history, null);
+    }
+
+    @Override
+    public String streamComplete(List<ChatTurn> history, Consumer<String> onChunk) throws AiUnavailableException {
+        if (restTemplate != null) {
+            String full = completeWithRestTemplate(history);
+            if (full != null && !full.isEmpty() && onChunk != null) {
+                onChunk.accept(full);
+            }
+            return full;
+        }
+
+        String corrId = java.util.UUID.randomUUID().toString().substring(0, 8);
+        long startMs = System.currentTimeMillis();
+
+        if (apiKey == null || apiKey.isBlank()) {
+            log.warn("[AI-{}] Gemini API key is missing or blank.", corrId);
+            throw new AiUnavailableException(ErrorCategory.CONFIG_ERROR,
+                    "AI Mechanic service is temporarily misconfigured. Please try again later.", null, null);
+        }
+
+        List<String> candidates = candidateModels();
+        Integer lastStatus = null;
+        boolean sawTimeout = false;
+
+        for (String candidateModel : candidates) {
+            // Try with thinking disabled/LOW first for sub-second TTFT; if the model rejects thinkingConfig (HTTP 400), retry once plain.
+            for (boolean withThinking : new boolean[]{true, false}) {
+                String url = endpoint + "/" + apiVersion + "/models/" + candidateModel + ":streamGenerateContent?alt=sse";
+                StringBuilder accumulated = new StringBuilder();
+                boolean emittedAny = false;
+                long attemptStart = System.currentTimeMillis();
+                long firstTokenMs = -1L;
+
+                try {
+                    String jsonBody = MAPPER.writeValueAsString(buildRequestBody(candidateModel, history, withThinking));
+                    HttpRequest request = HttpRequest.newBuilder()
+                            .uri(URI.create(url))
+                            .timeout(Duration.ofSeconds(20))
+                            .header("Content-Type", "application/json")
+                            .header("Accept", "text/event-stream")
+                            .header("x-goog-api-key", apiKey)
+                            .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
+                            .build();
+
+                    log.info("[AI-{}] Streaming Gemini (model={}, thinkingCfg={}, turns={})",
+                            corrId, candidateModel, withThinking, history.size());
+
+                    HttpResponse<Stream<String>> response = httpClient.send(request, HttpResponse.BodyHandlers.ofLines());
+                    int status = response.statusCode();
+                    if (status >= 400) {
+                        lastStatus = status;
+                        try (Stream<String> errLines = response.body()) {
+                            String errPreview = errLines.limit(5).reduce("", (a, b) -> a + b);
+                            log.warn("[AI-{}] Gemini model {} returned HTTP {} in {}ms: {}",
+                                    corrId, candidateModel, status, System.currentTimeMillis() - attemptStart,
+                                    errPreview.substring(0, Math.min(250, errPreview.length())));
+                        }
+                        if (status == 401 || status == 403) {
+                            throw new AiUnavailableException(ErrorCategory.CONFIG_ERROR,
+                                    "AI Mechanic service is temporarily misconfigured. Please try again later.", status, null);
+                        }
+                        if (status == 400 && withThinking) {
+                            continue; // retry same model without thinkingConfig
+                        }
+                        break; // try next candidate model
+                    }
+
+                    boolean safetyBlocked = false;
+                    try (Stream<String> lines = response.body()) {
+                        for (String line : (Iterable<String>) lines::iterator) {
+                            if (line == null || !line.startsWith("data:")) continue;
+                            String data = line.substring(5).trim();
+                            if (data.isEmpty() || "[DONE]".equals(data)) continue;
+                            JsonNode node = MAPPER.readTree(data);
+                            JsonNode candidatesNode = node.path("candidates");
+                            if (!candidatesNode.isArray() || candidatesNode.isEmpty()) continue;
+                            JsonNode firstCandidate = candidatesNode.get(0);
+                            String text = extractTextFromCandidate(firstCandidate);
+                            if (text != null && !text.isEmpty()) {
+                                if (firstTokenMs < 0) {
+                                    firstTokenMs = System.currentTimeMillis() - attemptStart;
+                                }
+                                accumulated.append(text);
+                                emittedAny = true;
+                                if (onChunk != null) {
+                                    onChunk.accept(text);
+                                }
+                            } else if (!emittedAny && "SAFETY".equalsIgnoreCase(firstCandidate.path("finishReason").asText(""))) {
+                                safetyBlocked = true;
+                            }
+                        }
+                    }
+
+                    String full = accumulated.toString().trim();
+                    if (!full.isEmpty()) {
+                        log.info("[AI-{}] Gemini stream finished (model={}, ttft={}ms, total={}ms, chars={})",
+                                corrId, candidateModel, firstTokenMs, System.currentTimeMillis() - startMs, full.length());
+                        return full;
+                    }
+                    if (safetyBlocked) {
+                        String msg = "For safety reasons, please consult a certified mechanic or use Raahi's Roadside Help / SOS feature.";
+                        if (onChunk != null) onChunk.accept(msg);
+                        return msg;
+                    }
+                    log.warn("[AI-{}] Gemini model {} returned empty stream in {}ms",
+                            corrId, candidateModel, System.currentTimeMillis() - attemptStart);
+                    break;
+                } catch (AiUnavailableException e) {
+                    throw e;
+                } catch (java.net.http.HttpTimeoutException | java.net.ConnectException | java.net.UnknownHostException e) {
+                    sawTimeout = true;
+                    log.warn("[AI-{}] Gemini stream timeout/network error (model={}) after {}ms: {}",
+                            corrId, candidateModel, System.currentTimeMillis() - attemptStart, e.getMessage());
+                    if (emittedAny) {
+                        return accumulated.toString().trim();
+                    }
+                    break;
+                } catch (Exception e) {
+                    log.warn("[AI-{}] Gemini stream error (model={}) after {}ms: {}",
+                            corrId, candidateModel, System.currentTimeMillis() - attemptStart, e.getMessage());
+                    if (emittedAny) {
+                        return accumulated.toString().trim();
+                    }
+                    if (withThinking) {
+                        continue;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (lastStatus != null && lastStatus == 429) {
+            throw new AiUnavailableException(ErrorCategory.RATE_LIMITED,
+                    "AI Mechanic is currently handling high volume. Please wait a moment and try again.", 429, null);
+        }
+        if (sawTimeout) {
+            throw new AiUnavailableException(ErrorCategory.TIMEOUT,
+                    "AI Mechanic took too long to respond. Please check your connection and try again.", null, null);
+        }
+        throw new AiUnavailableException(ErrorCategory.UPSTREAM_ERROR, FRIENDLY_UNAVAILABLE_MESSAGE, lastStatus, null);
+    }
+
+    static String extractTextFromCandidate(JsonNode firstCandidate) {
+        if (firstCandidate == null) return null;
+        JsonNode parts = firstCandidate.path("content").path("parts");
+        if (!parts.isArray() || parts.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode part : parts) {
+            if (part.hasNonNull("text") && !part.path("thought").asBoolean(false)) {
+                sb.append(part.get("text").asText());
+            }
+        }
+        return sb.toString();
+    }
+
+    private String completeWithRestTemplate(List<ChatTurn> history) throws AiUnavailableException {
         String corrId = java.util.UUID.randomUUID().toString().substring(0, 8);
         long startMs = System.currentTimeMillis();
 
@@ -141,21 +363,7 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
         }
 
         String url = endpoint + "/" + apiVersion + "/models/" + model + ":generateContent";
-
-        List<Map<String, Object>> contents = new ArrayList<>();
-        for (ChatTurn turn : history) {
-            String geminiRole = "assistant".equals(turn.role()) ? "model" : "user";
-            contents.add(Map.of("role", geminiRole, "parts", List.of(Map.of("text", turn.content()))));
-        }
-        if (contents.isEmpty()) {
-            contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", "Hello"))));
-        }
-
-        Map<String, Object> body = Map.of(
-                "systemInstruction", Map.of("parts", List.of(Map.of("text", SYSTEM_PROMPT))),
-                "contents", contents,
-                "generationConfig", Map.of("maxOutputTokens", 600, "temperature", 0.2)
-        );
+        Map<String, Object> body = buildRequestBody(model, history, true);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -179,20 +387,12 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
                 JsonNode candidates = response.path("candidates");
                 if (candidates.isArray() && !candidates.isEmpty()) {
                     JsonNode firstCandidate = candidates.get(0);
-                    JsonNode parts = firstCandidate.path("content").path("parts");
-                    if (parts.isArray() && !parts.isEmpty()) {
-                        StringBuilder sb = new StringBuilder();
-                        for (JsonNode part : parts) {
-                            if (part.hasNonNull("text")) {
-                                sb.append(part.get("text").asText());
-                            }
-                        }
-                        String reply = sb.toString().trim();
-                        if (!reply.isBlank()) {
-                            log.info("[AI-{}] Gemini responded successfully in {}ms (total elapsed: {}ms)",
-                                    corrId, latency, System.currentTimeMillis() - startMs);
-                            return reply;
-                        }
+                    String text = extractTextFromCandidate(firstCandidate);
+                    String reply = text != null ? text.trim() : "";
+                    if (!reply.isBlank()) {
+                        log.info("[AI-{}] Gemini responded successfully in {}ms (total elapsed: {}ms)",
+                                corrId, latency, System.currentTimeMillis() - startMs);
+                        return reply;
                     }
                     String finishReason = firstCandidate.path("finishReason").asText("");
                     if ("SAFETY".equalsIgnoreCase(finishReason)) {
@@ -231,7 +431,6 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
             } catch (ResourceAccessException e) {
                 long latency = System.currentTimeMillis() - attemptStart;
                 log.error("[AI-{}] Gemini network/timeout failure after {}ms: {}", corrId, latency, e.getMessage());
-                // For timeouts, do not escalate with repeated 15s attempts to protect client budget
                 throw new AiUnavailableException(ErrorCategory.TIMEOUT,
                         "AI Mechanic took too long to respond. Please check your connection and try again.", null, e);
             } catch (Exception e) {

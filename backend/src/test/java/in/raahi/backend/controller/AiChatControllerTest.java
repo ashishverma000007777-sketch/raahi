@@ -108,6 +108,42 @@ class AiChatControllerTest {
     }
 
     @Test
+    void testStreamEndpointEmitsDeltaAndDoneEvents() throws Exception {
+        SendMessageRequest req = new SendMessageRequest();
+        req.content = "Car overheating";
+        when(messageRepository.countBySessionId(sessionId)).thenReturn(0L);
+        when(messageRepository.save(any(AiChatMessage.class))).thenAnswer(inv -> {
+            AiChatMessage m = inv.getArgument(0);
+            try {
+                var idField = AiChatMessage.class.getDeclaredField("id");
+                idField.setAccessible(true);
+                if (idField.get(m) == null) idField.set(m, UUID.randomUUID());
+            } catch (Exception ignored) {}
+            return m;
+        });
+        when(messageRepository.findBySessionIdOrderByCreatedAtAsc(sessionId)).thenReturn(java.util.List.of());
+        when(aiMechanicProvider.streamComplete(anyList(), any())).thenAnswer(inv -> {
+            java.util.function.Consumer<String> onChunk = inv.getArgument(1);
+            onChunk.accept("Pull over ");
+            onChunk.accept("safely.");
+            return "Pull over safely.";
+        });
+
+        var response = controller.sendMessageStream(principal, sessionId, req);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("no", response.getHeaders().getFirst("X-Accel-Buffering"));
+
+        var out = new java.io.ByteArrayOutputStream();
+        response.getBody().writeTo(out);
+        String sse = out.toString(java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(sse.contains("event: start"));
+        assertTrue(sse.contains("\"delta\":\"Pull over \""));
+        assertTrue(sse.contains("\"delta\":\"safely.\""));
+        assertTrue(sse.contains("event: done"));
+        assertTrue(sse.contains("Pull over safely."));
+    }
+
+    @Test
     void testUnownedSessionReturnsNotFound() {
         UUID otherUserId = UUID.randomUUID();
         User otherUser = new User();

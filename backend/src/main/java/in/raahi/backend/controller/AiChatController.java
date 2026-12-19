@@ -16,13 +16,22 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import in.raahi.backend.security.RateLimiter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -30,6 +39,7 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/v1/ai")
 public class AiChatController {
     private static final Logger log = LoggerFactory.getLogger(AiChatController.class);
+    private static final ObjectMapper SSE_MAPPER = new ObjectMapper();
 
     public static final int MAX_CONTEXT_TURNS = 6;
     public static final int MAX_TURN_LENGTH = 800;
@@ -211,6 +221,118 @@ public class AiChatController {
         MessageDto dto = toMessageDto(assistantMessage);
         dto.unavailable = false;
         return ApiResponse.ok(dto);
+    }
+
+    /** SSE streaming endpoint — emits incremental text chunks immediately as Gemini generates them. */
+    @PostMapping(value = "/sessions/{id}/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<StreamingResponseBody> sendMessageStream(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody SendMessageRequest req
+    ) {
+        if (req.content == null || req.content.trim().isEmpty()) {
+            throw ApiException.badRequest("EMPTY_MESSAGE", "Message content cannot be blank");
+        }
+        if (req.content.length() > 2000) {
+            throw ApiException.badRequest("MESSAGE_TOO_LONG", "Message content exceeds maximum allowed length of 2000 characters");
+        }
+
+        AiChatSession session = ownedSession(principal, id);
+
+        long messageCount = messageRepository.countBySessionId(session.getId());
+        if (messageCount >= MAX_SESSION_MESSAGES) {
+            throw ApiException.badRequest("SESSION_LIMIT_EXCEEDED",
+                    "Session message limit of " + MAX_SESSION_MESSAGES + " reached. Please start a new session.");
+        }
+
+        String rpmKey = "ai:rpm:" + principal.userId();
+        if (!rateLimiter.allow(rpmKey, MAX_RPM, Duration.ofMinutes(1))) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_RATE_LIMIT",
+                    "Too many AI requests. Please slow down and try again in a minute.");
+        }
+
+        String dailyKey = "ai:daily:" + principal.userId();
+        if (!rateLimiter.allow(dailyKey, MAX_DAILY_QUOTA, Duration.ofDays(1))) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_DAILY_QUOTA_EXCEEDED",
+                    "Daily AI Mechanic quota reached (" + MAX_DAILY_QUOTA + " requests/day). Please try again tomorrow.");
+        }
+
+        AiChatMessage userMessage = new AiChatMessage();
+        userMessage.setSession(session);
+        userMessage.setRole(AiChatMessage.Role.USER);
+        userMessage.setContent(req.content);
+        messageRepository.save(userMessage);
+
+        List<AiChatMessage> history = messageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId());
+        if (history.size() > MAX_CONTEXT_TURNS) {
+            history = history.subList(history.size() - MAX_CONTEXT_TURNS, history.size());
+        }
+        List<AiMechanicProvider.ChatTurn> turns = history.stream()
+                .map(m -> {
+                    String text = m.getContent();
+                    if (text != null && text.length() > MAX_TURN_LENGTH) {
+                        text = text.substring(0, MAX_TURN_LENGTH) + "… [truncated for context]";
+                    }
+                    return new AiMechanicProvider.ChatTurn(m.getRole() == AiChatMessage.Role.USER ? "user" : "assistant", text);
+                })
+                .collect(Collectors.toList());
+
+        final AiChatSession targetSession = session;
+        final String promptContent = req.content;
+
+        StreamingResponseBody body = outputStream -> {
+            try {
+                writeSseEvent(outputStream, "start", Map.of("ok", true));
+                String fullReply = aiMechanicProvider.streamComplete(turns, chunk -> {
+                    try {
+                        writeSseEvent(outputStream, "delta", Map.of("delta", chunk));
+                    } catch (IOException ioEx) {
+                        throw new java.io.UncheckedIOException(ioEx);
+                    }
+                });
+
+                AiChatMessage assistantMessage = new AiChatMessage();
+                assistantMessage.setSession(targetSession);
+                assistantMessage.setRole(AiChatMessage.Role.ASSISTANT);
+                assistantMessage.setContent(fullReply);
+                messageRepository.save(assistantMessage);
+
+                targetSession.setLastMessageAt(Instant.now());
+                if (targetSession.getTitle() == null) {
+                    targetSession.setTitle(promptContent.length() > 60 ? promptContent.substring(0, 60) + "…" : promptContent);
+                }
+                sessionRepository.save(targetSession);
+
+                MessageDto dto = toMessageDto(assistantMessage);
+                dto.unavailable = false;
+                writeSseEvent(outputStream, "done", dto);
+            } catch (AiMechanicProvider.AiUnavailableException e) {
+                log.warn("[AI-STREAM] Provider failed: category={}, httpStatus={}", e.getCategory(), e.getHttpStatus());
+                try {
+                    writeSseEvent(outputStream, "error", Map.of("message", e.getMessage()));
+                } catch (IOException ignored) {}
+            } catch (java.io.UncheckedIOException e) {
+                log.debug("[AI-STREAM] Client disconnected while streaming");
+            } catch (Exception e) {
+                log.warn("[AI-STREAM] Unexpected streaming error: {}", e.getMessage());
+                try {
+                    writeSseEvent(outputStream, "error", Map.of("message", "AI Mechanic is temporarily busy. Please try again."));
+                } catch (IOException ignored) {}
+            }
+        };
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_EVENT_STREAM_VALUE + ";charset=UTF-8")
+                .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-transform")
+                .header("X-Accel-Buffering", "no")
+                .body(body);
+    }
+
+    private static void writeSseEvent(OutputStream out, String event, Object payload) throws IOException {
+        String json = SSE_MAPPER.writeValueAsString(payload);
+        String frame = "event: " + event + "\ndata: " + json + "\n\n";
+        out.write(frame.getBytes(StandardCharsets.UTF_8));
+        out.flush();
     }
 
     // Ownership check lives in exactly one place so every session-scoped endpoint goes
