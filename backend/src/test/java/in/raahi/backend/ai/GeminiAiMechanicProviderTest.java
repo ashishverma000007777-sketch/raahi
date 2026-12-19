@@ -240,6 +240,11 @@ class GeminiAiMechanicProviderTest {
         assertFalse(candidates.contains("gemini-2.0-flash"));
         assertEquals("gemini-2.5-flash-lite", candidates.get(0));
 
+        // Even if env pins a heavier reasoning model, fast lite models must still be tried first for chat
+        GeminiAiMechanicProvider heavyProvider = new GeminiAiMechanicProvider("valid-key", "gemini-3.8-flash");
+        assertEquals("gemini-2.5-flash-lite", heavyProvider.candidateModels().get(0));
+        assertTrue(heavyProvider.candidateModels().contains("gemini-3.8-flash"));
+
         @SuppressWarnings("unchecked")
         var body25 = (java.util.Map<String, Object>) GeminiAiMechanicProvider.buildRequestBody(
                 "gemini-2.5-flash-lite",

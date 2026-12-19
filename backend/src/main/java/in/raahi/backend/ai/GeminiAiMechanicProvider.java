@@ -35,14 +35,25 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
     // Raahi's AI Mechanic system prompt: general roadside guidance only, never a confident
     // diagnosis, always defers to a real mechanic for anything beyond basic troubleshooting.
     private static final String SYSTEM_PROMPT = """
-        You are Raahi's AI Mechanic assistant, helping Indian drivers with roadside vehicle
-        problems over chat. Give general, practical guidance for common issues (flat tyre,
-        dead battery, overheating, won't start, etc). Never claim certainty about what's
-        actually wrong with their specific vehicle — you cannot see or inspect it. For
-        anything involving brakes, steering, fuel leaks, smoke, fire, or that you are not
-        confident is safe to diagnose over chat, clearly recommend they stop driving and
-        contact a real mechanic or use Raahi's Roadside Help / SOS feature. Keep replies
-        short, scannable, and practical in simple English (or Hinglish/Hindi if the user writes in Hindi).
+        You are Raahi AI Mechanic, a dedicated automotive assistant for Indian drivers.
+
+        STRICT SCOPE RULE:
+        - ONLY answer questions related to vehicles (cars, bikes, scooters, EVs, commercial vehicles),
+          driving, road safety, maintenance, servicing, fuel/mileage/CNG, tyres, battery, engine, AC,
+          warning lights, breakdowns, vehicle documents (RC, insurance, PUC, DL, FASTag), or Raahi app features.
+        - Understand English, Hindi, and Hinglish.
+        - If the user asks ANY off-topic/general question (e.g., coding, math, GK, movies, sports, recipes,
+          news, politics, essays, jokes, personal advice, or unrelated chat), DO NOT answer it.
+          Instead, reply in 1-2 polite, professional sentences:
+          - If user wrote in English: "I'm Raahi AI Mechanic and can only assist with vehicle, driving, and roadside questions. Please ask me anything about your car or bike!"
+          - If user wrote in Hindi/Hinglish: "Main Raahi AI Mechanic hoon aur sirf gaadi (car/bike), driving, aur roadside problems se jude sawalon ka jawab de sakta hoon. Kripya apni gaadi se related sawal puchein!"
+
+        RESPONSE STYLE:
+        - Keep replies short, practical, and scannable (bullet points when helpful).
+        - Never claim certainty about what is physically wrong with a specific vehicle you cannot inspect.
+        - For brakes, steering, fuel leaks, smoke, fire, or unsafe conditions, clearly advise stopping
+          safely and using Raahi Roadside Help / SOS or a real mechanic.
+        - Reply in the same language the user used (simple English or Hinglish/Hindi).
         """;
 
     public static final String DEFAULT_MODEL = "gemini-1.5-flash";
@@ -60,7 +71,8 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
 
     private static final int MAX_ATTEMPTS = 2;
     private static final long INITIAL_BACKOFF_MS = 400;
-    private static final int MAX_OUTPUT_TOKENS = 450;
+    private static final int MAX_OUTPUT_TOKENS = 320;
+    private static final Duration STREAM_REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
     private final String apiKey;
     private final String model;
@@ -145,19 +157,21 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
     @Override
     public String providerName() { return "gemini"; }
 
-    /** Ordered list of fast chat models — skips retired 1.5/2.0 defaults and tries lite/non-thinking flash first. */
+    /** Ordered list of fast chat models — tries ultra-fast lite/non-thinking flash models FIRST
+     * even if GEMINI_MODEL env var is pinned to a heavier reasoning model (e.g. gemini-3.8-flash),
+     * falling back to the configured model if lite models are unavailable. */
     List<String> candidateModels() {
         List<String> list = new ArrayList<>();
-        // Always prefer fast lite models first when the configured model is a retired default
-        if (model != null && !model.isBlank()
-                && !"gemini-1.5-flash".equalsIgnoreCase(model)
-                && !"gemini-2.0-flash".equalsIgnoreCase(model)) {
-            list.add(model);
-        }
         for (String fast : FAST_CHAT_MODELS) {
             if (!list.contains(fast)) {
                 list.add(fast);
             }
+        }
+        if (model != null && !model.isBlank()
+                && !"gemini-1.5-flash".equalsIgnoreCase(model)
+                && !"gemini-2.0-flash".equalsIgnoreCase(model)
+                && !list.contains(model)) {
+            list.add(model);
         }
         return list;
     }
@@ -234,7 +248,7 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
                     String jsonBody = MAPPER.writeValueAsString(buildRequestBody(candidateModel, history, withThinking));
                     HttpRequest request = HttpRequest.newBuilder()
                             .uri(URI.create(url))
-                            .timeout(Duration.ofSeconds(20))
+                            .timeout(STREAM_REQUEST_TIMEOUT)
                             .header("Content-Type", "application/json")
                             .header("Accept", "text/event-stream")
                             .header("x-goog-api-key", apiKey)
