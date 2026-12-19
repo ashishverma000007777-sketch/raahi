@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutId="pin_widgets"
+        android:shortcutShortLabel="@string/shortcut_widgets_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="in.raahi.app.MainActivity"
+            android:targetPackage="com.raahi.app">
+            <extra
+                android:name="route"
+                android:value="pin_widgets" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutId="sos"
+        android:shortcutShortLabel="@string/shortcut_sos_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="in.raahi.app.MainActivity"
+            android:targetPackage="com.raahi.app">
+            <extra
+                android:name="route"
+                android:value="sos" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutId="ai_mechanic"
+        android:shortcutShortLabel="@string/shortcut_ai_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="in.raahi.app.MainActivity"
+            android:targetPackage="com.raahi.app">
+            <extra
+                android:name="route"
+                android:value="ai_mechanic" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutId="glovebox"
+        android:shortcutShortLabel="@string/shortcut_glovebox_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="in.raahi.app.MainActivity"
+            android:targetPackage="com.raahi.app">
+            <extra
+                android:name="route"
+                android:value="glovebox" />
+        </intent>
+    </shortcut>
+</shortcuts>

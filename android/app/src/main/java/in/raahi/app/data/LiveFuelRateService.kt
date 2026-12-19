@@ -174,6 +174,7 @@ class LiveFuelRateService @Inject constructor(
             .putString(KEY_RATES_JSON, arr.toString())
             .putLong(KEY_SAVED_AT_MS, savedAtMs)
             .apply()
+        runCatching { `in`.raahi.app.widget.RaahiWidgetUpdater.refreshAll(context) }
     }
 
     private fun loadFromPrefs(maxAgeMs: Long): List<FuelRateDto> {

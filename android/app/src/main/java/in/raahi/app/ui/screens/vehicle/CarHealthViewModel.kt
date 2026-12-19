@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import `in`.raahi.app.data.AuthRepository
+import `in`.raahi.app.data.AutoDriveCoordinator
 import `in`.raahi.app.data.OfflineDriveSyncManager
 import `in`.raahi.app.data.VehicleRepository
 import `in`.raahi.app.network.CarHealthDto
@@ -59,6 +60,12 @@ class CarHealthViewModel @Inject constructor(
             runCatching {
                 runCatching { OfflineDriveSyncManager.flushPending(context, repository) }
                 val vehicle = repository.myVehicle()
+                if (vehicle != null) {
+                    AutoDriveCoordinator.ensureServiceReminderBaselineIfUnset(context, vehicle.odometerKm)
+                    AutoDriveCoordinator.checkAndNotifyServiceReminder(context, vehicle.odometerKm)
+                    `in`.raahi.app.data.DigitalGloveboxStore.syncFromVehicle(context, vehicle)
+                    `in`.raahi.app.widget.RaahiWidgetUpdater.refreshAll(context)
+                }
                 val health = if (vehicle != null) repository.carHealth() else null
                 val remoteDrives = if (vehicle != null) runCatching { repository.vehicleDrives() }.getOrDefault(emptyList()) else emptyList()
                 val localDrives = OfflineDriveSyncManager.getLocalDriveHistory(context)
@@ -74,6 +81,7 @@ class CarHealthViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { repository.updateOdometer(odometerKm) }
                 .onSuccess {
+                    AutoDriveCoordinator.setServiceReminderBaseline(context, odometerKm)
                     onSuccess()
                     load()
                 }

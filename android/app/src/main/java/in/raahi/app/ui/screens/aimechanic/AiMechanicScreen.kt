@@ -123,9 +123,11 @@ fun AiMechanicScreen(
         viewModel.resetToDescribe()
     }
 
-    LaunchedEffect(state.messages.size, state.sending) {
+    val lastMsgLength = state.messages.lastOrNull()?.content?.length ?: 0
+    LaunchedEffect(state.messages.size, lastMsgLength, state.sending) {
         if (state.messages.isNotEmpty() || state.sending) {
-            val targetIdx = (state.messages.size + (if (state.sending) 1 else 0) - 1).coerceAtLeast(0)
+            val showTyping = state.sending && state.messages.lastOrNull()?.id?.startsWith("streaming-") != true
+            val targetIdx = (state.messages.size + (if (showTyping) 1 else 0) - 1).coerceAtLeast(0)
             scope.launch { listState.animateScrollToItem(targetIdx) }
         }
     }
@@ -828,7 +830,7 @@ private fun ColumnScope.ResultsStep(
                 onNearbyMechanics = onNearbyMechanics
             )
         }
-        if (state.sending) {
+        if (state.sending && state.messages.lastOrNull()?.id?.startsWith("streaming-") != true) {
             item {
                 AssistantTypingBubble()
             }

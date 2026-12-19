@@ -96,4 +96,15 @@ class OfflineDriveSyncAndNotificationTest {
         assertEquals("sos", sos.route)
         assertEquals("notif-1", sos.id)
     }
+
+    @Test
+    fun `service reminder fires once after 9000 km driven from set odometer`() {
+        assertFalse(AutoDriveCoordinator.shouldSendServiceReminder(baselineKm = -1, currentOdometerKm = 20000, lastNotifiedBaselineKm = -1))
+        assertFalse(AutoDriveCoordinator.shouldSendServiceReminder(baselineKm = 10000, currentOdometerKm = 18999, lastNotifiedBaselineKm = -1))
+        assertTrue(AutoDriveCoordinator.shouldSendServiceReminder(baselineKm = 10000, currentOdometerKm = 19000, lastNotifiedBaselineKm = -1))
+        assertTrue(AutoDriveCoordinator.shouldSendServiceReminder(baselineKm = 10000, currentOdometerKm = 19500, lastNotifiedBaselineKm = -1))
+        assertFalse(AutoDriveCoordinator.shouldSendServiceReminder(baselineKm = 10000, currentOdometerKm = 20000, lastNotifiedBaselineKm = 10000))
+        // After resetting baseline to a new odometer reading (e.g. edited or post-service), remind again after +9000 km
+        assertTrue(AutoDriveCoordinator.shouldSendServiceReminder(baselineKm = 20000, currentOdometerKm = 29000, lastNotifiedBaselineKm = 10000))
+    }
 }

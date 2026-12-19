@@ -177,6 +177,7 @@ object OfflineDriveSyncManager {
                 }
                 result.getOrNull()?.currentVehicleOdometerKm?.let { serverOdo ->
                     vehicleRepository.updateCachedActiveOdometerLocally(serverOdo)
+                    AutoDriveCoordinator.checkAndNotifyServiceReminder(context, serverOdo)
                 }
             } else {
                 Log.w(TAG, "Deferred sync for ${item.clientTripId}: ${result.exceptionOrNull()?.message}")

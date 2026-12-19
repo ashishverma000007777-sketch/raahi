@@ -2,4 +2,11 @@
 <resources>
     <string name="app_name">Raahi</string>
     <string name="google_maps_key" translatable="false">AIzaSyCExXcyh-3IKQnpIskMOZkzfgbiJETJB9g</string>
+    <string name="widget_car_pulse_desc">Odometer, fuel rate, service countdown, SOS &amp; AI Mechanic</string>
+    <string name="widget_quick_actions_desc">1-tap shortcuts to SOS, AI Mechanic, Help &amp; Digital Glovebox</string>
+    <string name="widget_fuel_service_desc">Compact live fuel price, odometer &amp; service reminder</string>
+    <string name="shortcut_sos_short">SOS</string>
+    <string name="shortcut_ai_short">AI Mechanic</string>
+    <string name="shortcut_glovebox_short">Glovebox</string>
+    <string name="shortcut_widgets_short">Add Widgets</string>
 </resources>

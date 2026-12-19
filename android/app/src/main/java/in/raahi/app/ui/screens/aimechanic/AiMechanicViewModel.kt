@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import `in`.raahi.app.data.AiMechanicRepository
+import `in`.raahi.app.data.AiStreamEvent
 import `in`.raahi.app.data.AuthRepository
 import `in`.raahi.app.data.VehicleRepository
 import `in`.raahi.app.network.AiMessageDto
@@ -153,39 +154,86 @@ class AiMechanicViewModel @Inject constructor(
 
     private fun sendMessageInternal(sessionId: String, payload: String, userText: String, optimisticId: String) {
         viewModelScope.launch {
-            runCatching { repository.sendMessage(sessionId, payload) }
-                .onSuccess { reply ->
-                    if (reply.unavailable) {
-                        _state.update {
-                            it.copy(
-                                sending = false,
-                                messages = it.messages + reply,
-                                error = reply.content,
-                                lastFailedMessage = userText
+            val streamingId = "streaming-${System.currentTimeMillis()}"
+            val buffer = StringBuilder()
+            var finished = false
+            var failed = false
+
+            runCatching {
+                repository.streamMessage(sessionId, payload).collect { event ->
+                    when (event) {
+                        is AiStreamEvent.Delta -> {
+                            buffer.append(event.text)
+                            val partial = AiMessageDto(
+                                id = streamingId,
+                                role = "ASSISTANT",
+                                content = buffer.toString(),
+                                createdAt = "",
+                                unavailable = false,
                             )
+                            _state.update { s ->
+                                val idx = s.messages.indexOfFirst { it.id == streamingId }
+                                val updated = if (idx >= 0) {
+                                    s.messages.toMutableList().apply { this[idx] = partial }
+                                } else {
+                                    s.messages + partial
+                                }
+                                s.copy(messages = updated, error = null, lastFailedMessage = null)
+                            }
                         }
-                    } else {
-                        _state.update {
-                            it.copy(
-                                sending = false,
-                                messages = it.messages + reply,
-                                error = null,
-                                lastFailedMessage = null
-                            )
+                        is AiStreamEvent.Done -> {
+                            finished = true
+                            val reply = event.message
+                            _state.update { s ->
+                                val cleaned = s.messages.filterNot { it.id == streamingId }
+                                s.copy(
+                                    sending = false,
+                                    messages = cleaned + reply,
+                                    error = if (reply.unavailable) reply.content else null,
+                                    lastFailedMessage = if (reply.unavailable) userText else null,
+                                )
+                            }
+                        }
+                        is AiStreamEvent.Error -> {
+                            failed = true
+                            _state.update { s ->
+                                val cleaned = if (buffer.isEmpty()) {
+                                    s.messages.filterNot { it.id == optimisticId || it.id == streamingId }
+                                } else {
+                                    s.messages
+                                }
+                                s.copy(
+                                    sending = false,
+                                    messages = cleaned,
+                                    error = event.message,
+                                    lastFailedMessage = userText,
+                                )
+                            }
                         }
                     }
                 }
-                .onFailure { e ->
+            }.onFailure { e ->
+                if (!finished && !failed) {
                     val friendly = e.toUserFriendlyMessage("Message could not be sent. Check your internet connection.")
-                    _state.update {
-                        it.copy(
+                    _state.update { s ->
+                        val cleaned = if (buffer.isEmpty()) {
+                            s.messages.filterNot { it.id == optimisticId || it.id == streamingId }
+                        } else {
+                            s.messages
+                        }
+                        s.copy(
                             sending = false,
                             error = friendly,
                             lastFailedMessage = userText,
-                            messages = it.messages.filterNot { m -> m.id == optimisticId }
+                            messages = cleaned,
                         )
                     }
                 }
+            }
+
+            if (!finished && !failed) {
+                _state.update { it.copy(sending = false) }
+            }
         }
     }
 

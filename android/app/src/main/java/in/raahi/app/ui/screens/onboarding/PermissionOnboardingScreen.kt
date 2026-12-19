@@ -2,14 +2,17 @@ package `in`.raahi.app.ui.screens.onboarding
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +29,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.BluetoothConnected
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import `in`.raahi.app.data.AutoDriveCoordinator
+import `in`.raahi.app.data.BluetoothVehicleManager
 import `in`.raahi.app.ui.theme.LocalRaahiColors
 import `in`.raahi.app.ui.theme.RaahiBg
 import `in`.raahi.app.ui.theme.RaahiBg2
@@ -72,8 +79,15 @@ import `in`.raahi.app.ui.theme.RaahiPrimary
 import `in`.raahi.app.ui.theme.RaahiText
 import `in`.raahi.app.ui.theme.RaahiTextDim
 
+private const val TOTAL_STEPS = 5
+
 /**
- * Clean 3-step Permission Onboarding (Location, Bluetooth Auto-Drive, Live Notifications).
+ * Permission Onboarding:
+ * 0 = Foreground Location & Activity Recognition
+ * 1 = All-the-time (Background) Location (Android 10+)
+ * 2 = Bluetooth Auto-Drive (Android 12+)
+ * 3 = Live Notifications (Android 13+)
+ * 4 = Unrestricted Battery (keeps auto odometer sync alive overnight & after reboot)
  */
 @Composable
 fun PermissionOnboardingScreen(
@@ -82,9 +96,9 @@ fun PermissionOnboardingScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    fun checkLocationGranted(): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    fun checkLocationGranted(): Boolean = AutoDriveCoordinator.hasLocationPermission(context)
+
+    fun checkBackgroundLocationGranted(): Boolean = AutoDriveCoordinator.hasBackgroundLocationPermission(context)
 
     fun checkBluetoothGranted(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -93,32 +107,38 @@ fun PermissionOnboardingScreen(
             true
         }
 
-    fun checkNotificationGranted(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
+    fun checkNotificationGranted(): Boolean = AutoDriveCoordinator.hasNotificationPermission(context)
+
+    fun checkBatteryUnrestricted(): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
 
     var hasLocation by remember { mutableStateOf(checkLocationGranted()) }
+    var hasBgLocation by remember { mutableStateOf(checkBackgroundLocationGranted()) }
     var hasBluetooth by remember { mutableStateOf(checkBluetoothGranted()) }
     var hasNotification by remember { mutableStateOf(checkNotificationGranted()) }
+    var hasBatteryUnrestricted by remember { mutableStateOf(checkBatteryUnrestricted()) }
 
     fun nextNeededStep(after: Int): Int? = when {
         after < 0 && !hasLocation -> 0
-        after < 1 && !hasBluetooth -> 1
-        after < 2 && !hasNotification -> 2
+        after < 1 && hasLocation && !hasBgLocation && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> 1
+        after < 2 && !hasBluetooth -> 2
+        after < 3 && !hasNotification -> 3
+        after < 4 && !hasBatteryUnrestricted -> 4
         else -> null
     }
 
-    var step by remember { mutableIntStateOf(nextNeededStep(-1) ?: 2) }
+    var step by remember { mutableIntStateOf(nextNeededStep(-1) ?: 4) }
+    var bgPermRequestStartedAt by remember { mutableStateOf(0L) }
+    var waitingForBatteryReturn by remember { mutableStateOf(false) }
 
     fun completeOnboarding() {
         context.getSharedPreferences("raahi_onboarding", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("permissions_onboarded", true)
             .apply()
-        `in`.raahi.app.data.AutoDriveCoordinator.ensureMonitoringActive(context, fromForeground = true)
+        AutoDriveCoordinator.ensureMonitoringActive(context, fromForeground = true)
         onDone()
     }
 
@@ -128,7 +148,7 @@ fun PermissionOnboardingScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (hasLocation && hasBluetooth && hasNotification) {
+        if (hasLocation && hasBgLocation && hasBluetooth && hasNotification && hasBatteryUnrestricted) {
             completeOnboarding()
         }
     }
@@ -137,8 +157,16 @@ fun PermissionOnboardingScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasLocation = checkLocationGranted()
+                hasBgLocation = checkBackgroundLocationGranted()
                 hasBluetooth = checkBluetoothGranted()
                 hasNotification = checkNotificationGranted()
+                hasBatteryUnrestricted = checkBatteryUnrestricted()
+                if (step == 1 && hasBgLocation) {
+                    advanceFrom(1)
+                } else if (waitingForBatteryReturn) {
+                    waitingForBatteryReturn = false
+                    completeOnboarding()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -151,14 +179,29 @@ fun PermissionOnboardingScreen(
         advanceFrom(0)
     }
 
+    val backgroundLocationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val startedAt = bgPermRequestStartedAt
+        bgPermRequestStartedAt = 0L
+        hasBgLocation = granted || checkBackgroundLocationGranted()
+        if (!hasBgLocation && startedAt > 0L && (System.currentTimeMillis() - startedAt) < 350L) {
+            val appSettings = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            )
+            runCatching { context.startActivity(appSettings) }
+        } else {
+            advanceFrom(1)
+        }
+    }
+
     val bluetoothLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasBluetooth = granted
-        advanceFrom(1)
+        advanceFrom(2)
     }
 
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasNotification = granted
-        completeOnboarding()
+        advanceFrom(3)
     }
 
     val stepNumber = step + 1
@@ -175,7 +218,7 @@ fun PermissionOnboardingScreen(
         ) {
             Column {
                 Text(
-                    text = "PERMISSIONS · STEP $stepNumber OF 3",
+                    text = "PERMISSIONS · STEP $stepNumber OF $TOTAL_STEPS",
                     color = RaahiOrange,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -183,7 +226,7 @@ fun PermissionOnboardingScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(
-                    progress = { stepNumber / 3f },
+                    progress = { stepNumber / TOTAL_STEPS.toFloat() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
@@ -217,6 +260,16 @@ fun PermissionOnboardingScreen(
                             ),
                         )
                         1 -> Quadruple(
+                            Icons.Outlined.LocationOn,
+                            "Allow Location All the Time",
+                            "On the next screen, select \"Allow all the time\" so Raahi keeps syncing your odometer even if you don't open the app or restart your phone.",
+                            listOf(
+                                Icons.Outlined.Speed to "Automatic odometer sync without opening Raahi",
+                                Icons.Outlined.DirectionsCar to "Works seamlessly after phone restart or charging",
+                                Icons.Outlined.Shield to "Location stays private on your device",
+                            ),
+                        )
+                        2 -> Quadruple(
                             Icons.Outlined.BluetoothConnected,
                             "Car Bluetooth Detection",
                             "Let Raahi recognize your paired car audio or hands-free unit so drives start and log to your odometer automatically.",
@@ -226,14 +279,24 @@ fun PermissionOnboardingScreen(
                                 Icons.Outlined.Shield to "No audio recording — connection state only",
                             ),
                         )
-                        else -> Quadruple(
+                        3 -> Quadruple(
                             Icons.Outlined.NotificationsActive,
                             "Live Job & Trip Alerts",
-                            "Receive instant alerts when a helper accepts your request, a driver expresses interest, or an urgent job arrives.",
+                            "Receive instant alerts when a helper accepts your request, a drive session completes, or your car is due for service.",
                             listOf(
-                                Icons.Outlined.NotificationsActive to "Real-time pickup and arrival notifications",
-                                Icons.Outlined.DirectionsCar to "Immediate trip & booking updates",
+                                Icons.Outlined.NotificationsActive to "One summary alert per drive session",
+                                Icons.Outlined.DirectionsCar to "Service reminder after every 9,000 km",
                                 Icons.Outlined.VerifiedUser to "Full-screen alerts only for urgent jobs",
+                            ),
+                        )
+                        else -> Quadruple(
+                            Icons.Outlined.BatteryChargingFull,
+                            "Keep Odometer Sync Alive",
+                            "Allow Raahi to run without battery restrictions so Android doesn't pause automatic odometer sync overnight while charging.",
+                            listOf(
+                                Icons.Outlined.Speed to "Syncs reliably even if unopened for weeks",
+                                Icons.Outlined.BatteryChargingFull to "Low-power monitoring when your car is parked",
+                                Icons.Outlined.Shield to "Prevents overnight battery killers from stopping Raahi",
                             ),
                         )
                     }
@@ -312,15 +375,31 @@ fun PermissionOnboardingScreen(
                                 }
                             }
                             1 -> {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasBluetooth) {
-                                    bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBgLocation) {
+                                    bgPermRequestStartedAt = System.currentTimeMillis()
+                                    backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                                 } else {
                                     advanceFrom(1)
                                 }
                             }
-                            else -> {
+                            2 -> {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasBluetooth) {
+                                    bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                } else {
+                                    advanceFrom(2)
+                                }
+                            }
+                            3 -> {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotification) {
                                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    advanceFrom(3)
+                                }
+                            }
+                            else -> {
+                                if (!hasBatteryUnrestricted) {
+                                    waitingForBatteryReturn = true
+                                    BluetoothVehicleManager.requestIgnoreBatteryOptimizations(context)
                                 } else {
                                     completeOnboarding()
                                 }
@@ -336,8 +415,10 @@ fun PermissionOnboardingScreen(
                     Text(
                         text = when (step) {
                             0 -> "Allow Location Access"
-                            1 -> "Allow Bluetooth Access"
-                            else -> "Enable Notifications"
+                            1 -> "Allow All the Time"
+                            2 -> "Allow Bluetooth Access"
+                            3 -> "Enable Notifications"
+                            else -> "Allow Unrestricted Battery"
                         },
                         color = Color.White,
                         fontSize = 15.sp,
@@ -350,7 +431,7 @@ fun PermissionOnboardingScreen(
 
                 TextButton(
                     onClick = {
-                        if (step < 2) advanceFrom(step) else completeOnboarding()
+                        if (step < TOTAL_STEPS - 1) advanceFrom(step) else completeOnboarding()
                     },
                 ) {
                     Text(

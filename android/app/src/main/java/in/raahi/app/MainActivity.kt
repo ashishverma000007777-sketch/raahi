@@ -97,6 +97,7 @@ internal object Routes {
     const val VEHICLE_SETUP = "vehicle_setup"
     const val VEHICLE_EDIT = "vehicle_edit"
     const val SERVICE_HISTORY = "service_history"
+    const val GLOVEBOX = "glovebox"
     const val HOME = "home"
     const val REQUEST_HELP = "request_help"
     const val JOB_STATUS = "job_status/{jobId}"
@@ -220,6 +221,9 @@ class MainActivity : ComponentActivity() {
                         pendingDrivingDetectionId = pendingDrivingDetectionId,
                         onDrivingDetectionHandled = { pendingDrivingDetectionId = null },
                     )
+                    if (showWidgetPicker) {
+                        WidgetPinPickerDialog(onDismiss = { showWidgetPicker = false })
+                    }
                 }
             }
         }
@@ -247,6 +251,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingNavigationRoute by mutableStateOf<String?>(null)
     private var pendingDrivingDetectionId by mutableStateOf<String?>(null)
+    private var showWidgetPicker by mutableStateOf(false)
 
     private fun handleIncomingIntent(intent: android.content.Intent?) {
         if (intent == null) return
@@ -280,10 +285,65 @@ class MainActivity : ComponentActivity() {
             )
         } else if (!tripId.isNullOrBlank()) {
             pendingNavigationRoute = Routes.intercityDetail(tripId)
+        } else if (route == "pin_widgets") {
+            showWidgetPicker = true
+            intent.removeExtra("route")
         } else if (!route.isNullOrBlank()) {
             pendingNavigationRoute = route
         }
     }
+}
+
+@Composable
+private fun WidgetPinPickerDialog(onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val widgets = remember {
+        listOf(
+            Triple("Raahi Car Pulse (4×2)", "Odometer, fuel rate, service km, SOS & AI", `in`.raahi.app.widget.RaahiCarPulseWidgetProvider::class.java),
+            Triple("Raahi Quick Actions (4×1)", "1-tap SOS, AI Mechanic, Help & Docs", `in`.raahi.app.widget.RaahiQuickActionsWidgetProvider::class.java),
+            Triple("Raahi Fuel & Service (2×2)", "Compact live fuel rate, odo & service", `in`.raahi.app.widget.RaahiFuelServiceWidgetProvider::class.java),
+        )
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            androidx.compose.material3.Text("Add Raahi Widget", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        },
+        text = {
+            androidx.compose.foundation.layout.Column(
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(8f))
+            ) {
+                widgets.forEach { (title, subtitle, cls) ->
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            val mgr = android.appwidget.AppWidgetManager.getInstance(context)
+                            val cn = android.content.ComponentName(context, cls)
+                            val pinned = mgr.isRequestPinAppWidgetSupported && mgr.requestPinAppWidget(cn, null, null)
+                            if (!pinned) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Long-press home screen → Widgets → Raahi to add.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxWidth()) {
+                            androidx.compose.material3.Text(title, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            androidx.compose.material3.Text(subtitle, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                androidx.compose.material3.Text("Close")
+            }
+        }
+    )
 }
 
 /**
@@ -625,6 +685,12 @@ fun RaahiNavHost(
             ServiceHistoryScreen(onBack = { navController.popBackStack() })
         }
 
+        composable(Routes.GLOVEBOX) {
+            `in`.raahi.app.ui.screens.vehicle.DigitalGloveboxScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
         composable(Routes.HOME) {
             HomeScreen(
                 onRequestHelp = { navController.navigate(Routes.requestHelp()) },
@@ -663,6 +729,7 @@ fun RaahiNavHost(
                         "alerts" -> Routes.HIGHWAY_ALERTS
                         "places" -> Routes.NEARBY_PLACES
                         "fuel" -> Routes.FUEL_RATES
+                        "glovebox" -> Routes.GLOVEBOX
                         "shop" -> Routes.SHOP
                         "plans" -> Routes.SUBSCRIPTION
                         else -> Routes.DAILY_TIPS
@@ -799,6 +866,7 @@ fun RaahiNavHost(
                 onSetupVehicle = { navController.navigate(Routes.VEHICLE_SETUP) { launchSingleTop = true } },
                 onEditVehicle = { navController.navigate(Routes.VEHICLE_EDIT) { launchSingleTop = true } },
                 onMyGarage = { navController.navigate(Routes.MY_GARAGE) { launchSingleTop = true } },
+                onGlovebox = { navController.navigate(Routes.GLOVEBOX) { launchSingleTop = true } },
                 onServiceHistory = { navController.navigate(Routes.SERVICE_HISTORY) },
                 onNavigateTab = navigateToTab,
                 onHelper = { navController.navigate(Routes.HELPER_DASHBOARD) { launchSingleTop = true } },

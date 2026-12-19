@@ -69,7 +69,6 @@ class DrivingTrackingService : Service() {
         private const val NOTIFICATION_ID = 7401
         private const val ALERT_NOTIFICATION_ID = AutoDriveCoordinator.ALERT_NOTIFICATION_ID
         private const val SUMMARY_NOTIFICATION_ID = 7403
-        private const val ODOMETER_SYNC_NOTIFICATION_ID = 7404
         private const val PREFS = AutoDriveCoordinator.PREFS
         private const val SPEED_THRESHOLD_MPS = 2.78f // >= 10 km/h (2.78 m/s)
         private const val DETECT_DURATION_MS = 15_000L // continuous for >= 15s
@@ -218,6 +217,7 @@ class DrivingTrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
         AutoDriveCoordinator.ensureNotificationChannels(this)
+        AutoDriveCoordinator.scheduleWatchdog(this)
         OfflineDriveSyncManager.registerNetworkAutoSync(this, vehicleRepository)
         restorePersistentState()
         val btConnected = BluetoothVehicleManager.isRememberedVehicleConnectedNow(this)
@@ -515,9 +515,13 @@ class DrivingTrackingService : Service() {
 
                 stateMachine.onPermissionStatusChanged(true)
                 AutoDriveCoordinator.registerActivityTransitions(this)
+                AutoDriveCoordinator.scheduleWatchdog(this)
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putBoolean("is_service_running", true)
                     .apply()
+                serviceScope.launch {
+                    runCatching { OfflineDriveSyncManager.flushPending(this@DrivingTrackingService, vehicleRepository) }
+                }
                 sendBroadcast(Intent(EVENT_STATUS_CHANGED).setPackage(packageName))
                 startForegroundCompat()
                 if (callback == null) {
@@ -616,6 +620,7 @@ class DrivingTrackingService : Service() {
 
         builder.setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
 
         if (isDriving) {
@@ -850,8 +855,6 @@ class DrivingTrackingService : Service() {
         lowSpeedSince = 0L
 
         lockVehicleForSession(sessionId, stateMachine.tripStartedAt)
-        val btName = BluetoothVehicleManager.getRememberedVehicle(this)?.deviceName
-        AutoDriveCoordinator.postAutoTripStartedNotification(this, btName)
         updateForegroundNotification()
         sendBroadcast(Intent(EVENT_STATUS_CHANGED).setPackage(packageName))
     }
@@ -881,6 +884,9 @@ class DrivingTrackingService : Service() {
         maxTripSpeedMps = 0f
 
         val enqueued = OfflineDriveSyncManager.enqueueCompletedDrive(this, record, vehicleRepository)
+        record.endOdometerKm?.let { endOdo ->
+            AutoDriveCoordinator.checkAndNotifyServiceReminder(this, endOdo)
+        }
         if (enqueued) {
             serviceScope.launch {
                 runCatching { OfflineDriveSyncManager.flushPending(this@DrivingTrackingService, vehicleRepository) }
@@ -898,6 +904,13 @@ class DrivingTrackingService : Service() {
         val distanceKm = (
             prefs.getLong("confirmed_distance_m", 0L) - tripStartDistance
         ).coerceAtLeast(0L) / 1000.0
+        if (distanceKm < 0.05) {
+            prefs.edit()
+                .putLong("trip_started_at", 0L)
+                .putBoolean("trip_summary_pending", false)
+                .apply()
+            return
+        }
 
         val elapsedMinutes = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L) / 60_000L
         val duration = if (elapsedMinutes >= 60L) {
@@ -905,15 +918,20 @@ class DrivingTrackingService : Service() {
         } else {
             "$elapsedMinutes min"
         }
+        val latestOdo = prefs.getInt("odometer_last_confirmed_reading_km", -1)
+            .takeIf { it >= 0 }
+            ?: vehicleRepository.getActiveOrFirstCachedVehicle()?.odometerKm
+        val odoText = latestOdo?.let { " · Odometer: %,d km".format(it) } ?: " · Odometer synced"
+        val kmText = String.format(java.util.Locale.getDefault(), "%.2f km", distanceKm)
 
         val manager = getSystemService(NotificationManager::class.java)
         val notification = NotificationCompat.Builder(this, ODOMETER_SYNC_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Raahi trip completed · Odometer synced")
-            .setContentText(String.format(java.util.Locale.getDefault(), "%.2f km • %s", distanceKm, duration))
+            .setContentTitle("Drive Completed · $kmText")
+            .setContentText("Session total: $kmText in $duration$odoText")
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    String.format(java.util.Locale.getDefault(), "Trip distance: %.2f km\nDuration: %s", distanceKm, duration)
+                    "Total distance in this session: $kmText\nDuration: $duration$odoText"
                 )
             )
             .setSound(`in`.raahi.app.push.RaahiNotificationSounds.odometerSyncUri(this))
@@ -959,33 +977,20 @@ class DrivingTrackingService : Service() {
                 val targetKm = vehicle.odometerKm + incrementKm
                 lastSyncAt = System.currentTimeMillis()
                 vehicleRepository.updateOdometer(targetKm)
+                vehicleRepository.updateCachedActiveOdometerLocally(targetKm)
 
                 prefs.edit()
                     .putLong("odometer_synced_distance_m", syncedMeters + incrementKm.toLong() * 1000L)
                     .putInt("odometer_last_confirmed_reading_km", targetKm)
                     .apply()
 
-                Log.i("RaahiDriving", "Odometer sync confirmed: +$incrementKm km")
-                postOdometerSyncedNotification(targetKm, incrementKm)
+                Log.i("RaahiDriving", "Odometer silently synced: +$incrementKm km (now $targetKm km)")
+                AutoDriveCoordinator.checkAndNotifyServiceReminder(this@DrivingTrackingService, targetKm)
             } catch (e: Exception) {
                 Log.w("RaahiDriving", "Odometer sync failed; pending distance retained", e)
             } finally {
                 syncInProgress = false
             }
-        }
-    }
-
-    private fun postOdometerSyncedNotification(targetKm: Int, incrementKm: Int) {
-        runCatching {
-            val manager = getSystemService(NotificationManager::class.java) ?: return
-            val notification = NotificationCompat.Builder(this, ODOMETER_SYNC_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Odometer Synced · $targetKm km")
-                .setContentText("+$incrementKm km logged automatically from your drive.")
-                .setSound(`in`.raahi.app.push.RaahiNotificationSounds.odometerSyncUri(this))
-                .setAutoCancel(true)
-                .build()
-            manager.notify(ODOMETER_SYNC_NOTIFICATION_ID, notification)
         }
     }
 
@@ -1243,13 +1248,20 @@ class DrivingTrackingService : Service() {
         periodicCheckJob?.cancel()
         stopLocationUpdates()
         serviceScope.cancel()
+        val keepConfirmedFlag = stateMachine.state == AutoDriveState.ACTIVE_DRIVE ||
+            stateMachine.state == AutoDriveState.STOPPED_PENDING_COMPLETION
+        if (hasLocationPermission() && AutoDriveCoordinator.hasBackgroundLocationPermission(this)) {
+            AutoDriveCoordinator.scheduleWatchdog(this)
+        }
         isForegroundStarted = false
         isConfirmedDriving = false
         currentDriveState = AutoDriveState.MONITORING
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+        val editor = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("is_service_running", false)
-            .putBoolean("is_driving_confirmed", false)
-            .apply()
+        if (!keepConfirmedFlag) {
+            editor.putBoolean("is_driving_confirmed", false)
+        }
+        editor.apply()
         sendBroadcast(Intent(EVENT_STATUS_CHANGED).setPackage(packageName))
         super.onDestroy()
     }

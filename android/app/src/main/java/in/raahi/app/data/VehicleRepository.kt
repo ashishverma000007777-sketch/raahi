@@ -63,6 +63,7 @@ class VehicleRepository @Inject constructor(
 
     private fun saveVehiclesToPrefs(list: List<VehicleDto>) {
         prefs.edit().putString("saved_vehicles", gson.toJson(list)).apply()
+        runCatching { `in`.raahi.app.widget.RaahiWidgetUpdater.refreshAll(context) }
     }
 
     fun getActiveVehicleId(): String? = prefs.getString("active_vehicle_id", null)

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.LocationOff
@@ -899,6 +900,7 @@ private fun HomeContent(
                 onOpenMarketplace = onOpenIntercityMarketplace,
                 onOpenActiveTrip = onOpenActiveIntercityTrip,
                 onTripHistory = onTripHistory,
+                onBecomeHelper = onBecomeHelper,
             )
 
             if (user?.role == "HELPER" || user?.role == "MECHANIC") {
@@ -2333,6 +2335,7 @@ private fun RoleBasedMarketplaceDashboard(
     onOpenMarketplace: () -> Unit,
     onOpenActiveTrip: (String) -> Unit,
     onTripHistory: () -> Unit,
+    onBecomeHelper: () -> Unit = {},
 ) {
     if (user == null) {
         return
@@ -2357,6 +2360,7 @@ private fun RoleBasedMarketplaceDashboard(
             onMyTrips = onAgentDashboard,
             onOpenActiveTrip = onOpenActiveTrip,
             onTripHistory = onTripHistory,
+            onBecomeHelper = onBecomeHelper,
         )
         else -> DriverDashboardCard(
             activeIntercityTrip = activeIntercityTrip,
@@ -2375,6 +2379,7 @@ private fun OwnerDashboardCard(
     onMyTrips: () -> Unit,
     onOpenActiveTrip: (String) -> Unit,
     onTripHistory: () -> Unit,
+    onBecomeHelper: () -> Unit = {},
 ) {
     val isDark = RaahiIsDark
     val primaryAccent = if (isDark) RaahiPrimary else Color(0xFFE11D48)
@@ -2461,6 +2466,28 @@ private fun OwnerDashboardCard(
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable { onOpenActiveTrip(activeIntercityTrip.id) }
+                )
+            }
+            HorizontalDivider(color = RaahiBorderSoft)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onBecomeHelper)
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Earn with Raahi · Become a Helper Partner",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = RaahiOrange,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = RaahiOrange,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -3160,6 +3187,7 @@ private fun DailyRow(onOpenDaily: (String) -> Unit) {
     val amberAccent = if (isDark) RaahiAmber else Color(0xFFD97706)
     val items = listOf(
         BentoQuickPod("Car Health", Icons.Outlined.Favorite, emeraldAccent) { onOpenDaily("report") },
+        BentoQuickPod("Glovebox", Icons.Outlined.Description, skyAccent) { onOpenDaily("glovebox") },
         BentoQuickPod("Paisa Bachao", Icons.Outlined.AccountBalanceWallet, amberAccent) { onOpenDaily("paisa") },
         BentoQuickPod("Fuel Rates", Icons.Outlined.LocalGasStation, RaahiPlasmaCoral) { onOpenDaily("fuel") },
         BentoQuickPod("Trip Logs", Icons.Outlined.History, skyAccent) { onOpenDaily("trips") },

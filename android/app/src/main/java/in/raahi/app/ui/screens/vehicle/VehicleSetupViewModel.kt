@@ -1,8 +1,11 @@
 package `in`.raahi.app.ui.screens.vehicle
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import `in`.raahi.app.data.AutoDriveCoordinator
 import `in`.raahi.app.data.VehicleRepository
 import `in`.raahi.app.data.AuthRepository
 import `in`.raahi.app.network.UpsertVehicleRequest
@@ -23,6 +26,7 @@ sealed class VehicleSetupState {
 
 @HiltViewModel
 class VehicleSetupViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repository: VehicleRepository,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
@@ -63,7 +67,15 @@ class VehicleSetupViewModel @Inject constructor(
                 }
                 saved
             }
-                .onSuccess { _state.value = VehicleSetupState.Saved }
+                .onSuccess { saved ->
+                    val previousOdo = _prefill.value?.odometerKm
+                    if (previousOdo == null || previousOdo != req.odometerKm) {
+                        AutoDriveCoordinator.setServiceReminderBaseline(context, req.odometerKm)
+                    } else {
+                        AutoDriveCoordinator.ensureServiceReminderBaselineIfUnset(context, saved.odometerKm)
+                    }
+                    _state.value = VehicleSetupState.Saved
+                }
                 .onFailure { e -> _state.value = VehicleSetupState.Error(e.toUserFriendlyMessage("Could not save your vehicle.")) }
         }
     }

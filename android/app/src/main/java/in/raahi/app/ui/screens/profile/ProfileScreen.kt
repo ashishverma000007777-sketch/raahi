@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Handshake
@@ -85,6 +86,7 @@ fun ProfileScreen(
     onSetupVehicle: () -> Unit, onEditVehicle: () -> Unit, onServiceHistory: () -> Unit,
     onNavigateTab: (RaahiTab) -> Unit,
     onMyGarage: () -> Unit = onEditVehicle,
+    onGlovebox: () -> Unit = {},
     onNotifications: () -> Unit = {},
     onPayments: () -> Unit = {},
     onEarnWithRaahi: () -> Unit = onHelper,
@@ -150,6 +152,7 @@ fun ProfileScreen(
                             onEditProfile = onEditProfile,
                             onEditVehicle = onEditVehicle,
                             onMyGarage = onMyGarage,
+                            onGlovebox = onGlovebox,
                             onServiceHistory = onServiceHistory,
                             onSignOut = viewModel::signOut,
                             onHelper = onHelper,
@@ -196,6 +199,7 @@ fun ProfileScreen(
                             onEditProfile = onEditProfile,
                             onEditVehicle = onEditVehicle,
                             onMyGarage = onMyGarage,
+                            onGlovebox = onGlovebox,
                             onServiceHistory = onServiceHistory,
                             onSignOut = viewModel::signOut,
                             onHelper = onHelper,
@@ -853,6 +857,7 @@ private fun ProfileTab(
     onEditProfile: () -> Unit,
     onEditVehicle: () -> Unit,
     onMyGarage: () -> Unit = onEditVehicle,
+    onGlovebox: () -> Unit = {},
     onServiceHistory: () -> Unit,
     onSignOut: () -> Unit,
     onHelper: () -> Unit,
@@ -969,6 +974,8 @@ private fun ProfileTab(
             Column {
                 GroupedMenuItem(Icons.Outlined.DirectionsCar, "My Garage", onClick = onMyGarage)
                 HorizontalDivider(color = RaahiBorderSoft, thickness = 1.dp)
+                GroupedMenuItem(Icons.Outlined.Description, "Digital Glovebox (RC · Ins · PUC · DL)", onClick = onGlovebox)
+                HorizontalDivider(color = RaahiBorderSoft, thickness = 1.dp)
                 GroupedMenuItem(Icons.Outlined.Person, "Edit Profile", onClick = onEditProfile)
                 HorizontalDivider(color = RaahiBorderSoft, thickness = 1.dp)
                 GroupedMenuItem(Icons.Outlined.Build, "Maintenance & Service History", onClick = onServiceHistory)
@@ -1002,6 +1009,12 @@ private fun ProfileTab(
                         GroupedMenuItem(Icons.Outlined.DirectionsCar, "My Trips", onClick = onMyTrips)
                         HorizontalDivider(color = RaahiBorderSoft, thickness = 1.dp)
                         GroupedMenuItem(Icons.Outlined.History, "Completed Trips", onClick = onTripHistory)
+                        HorizontalDivider(color = RaahiBorderSoft, thickness = 1.dp)
+                        GroupedMenuItem(
+                            Icons.Outlined.Handshake,
+                            if (isHelperOrMechanic) "Helper Dashboard" else "Earn with Raahi",
+                            onClick = if (isHelperOrMechanic) onHelper else onEarnWithRaahi,
+                        )
                     }
                 }
             }
@@ -1022,6 +1035,12 @@ private fun ProfileTab(
                         GroupedMenuItem(Icons.Outlined.DirectionsCar, "My Trips & Driver Interests", onClick = onMyTrips)
                         HorizontalDivider(color = RaahiBorderSoft, thickness = 1.dp)
                         GroupedMenuItem(Icons.Outlined.History, "Completed Trips", onClick = onTripHistory)
+                        HorizontalDivider(color = RaahiBorderSoft, thickness = 1.dp)
+                        GroupedMenuItem(
+                            Icons.Outlined.Handshake,
+                            if (isHelperOrMechanic) "Helper Dashboard" else "Earn with Raahi",
+                            onClick = if (isHelperOrMechanic) onHelper else onEarnWithRaahi,
+                        )
                     }
                 }
             }

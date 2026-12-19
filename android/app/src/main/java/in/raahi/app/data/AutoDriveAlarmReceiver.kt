@@ -13,6 +13,11 @@ import androidx.core.content.ContextCompat
 class AutoDriveAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         when (intent?.action) {
+            AutoDriveCoordinator.ACTION_WATCHDOG_CHECK -> {
+                Log.d("RaahiDriving", "AutoDriveAlarmReceiver watchdog check; ensuring monitor & sync active")
+                AutoDriveCoordinator.ensureMonitoringActive(context, fromForeground = false)
+                return
+            }
             DrivingTrackingService.ACTION_DISMISS_PROMPT -> {
                 val detectionId = intent.getStringExtra("detection_id")
                 Log.i("RaahiDriving", "AutoDriveAlarmReceiver dismissing driving prompt: $detectionId")
