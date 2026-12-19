@@ -49,7 +49,8 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
           - If user wrote in Hindi/Hinglish: "Main Raahi AI Mechanic hoon aur sirf gaadi (car/bike), driving, aur roadside problems se jude sawalon ka jawab de sakta hoon. Kripya apni gaadi se related sawal puchein!"
 
         RESPONSE STYLE:
-        - Keep replies short, practical, and scannable (bullet points when helpful).
+        - Give a complete, helpful, well-structured answer (usually 3-6 concise bullet points or numbered
+          steps covering what it might be, quick safe checks, and next steps — not just a single sentence).
         - Never claim certainty about what is physically wrong with a specific vehicle you cannot inspect.
         - For brakes, steering, fuel leaks, smoke, fire, or unsafe conditions, clearly advise stopping
           safely and using Raahi Roadside Help / SOS or a real mechanic.
@@ -71,8 +72,8 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
 
     private static final int MAX_ATTEMPTS = 2;
     private static final long INITIAL_BACKOFF_MS = 400;
-    private static final int MAX_OUTPUT_TOKENS = 320;
-    private static final Duration STREAM_REQUEST_TIMEOUT = Duration.ofSeconds(10);
+    private static final int MAX_OUTPUT_TOKENS = 1024;
+    private static final Duration STREAM_REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
     private final String apiKey;
     private final String model;
@@ -279,6 +280,7 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
                     }
 
                     boolean safetyBlocked = false;
+                    String lastFinishReason = "";
                     try (Stream<String> lines = response.body()) {
                         for (String line : (Iterable<String>) lines::iterator) {
                             if (line == null || !line.startsWith("data:")) continue;
@@ -288,6 +290,8 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
                             JsonNode candidatesNode = node.path("candidates");
                             if (!candidatesNode.isArray() || candidatesNode.isEmpty()) continue;
                             JsonNode firstCandidate = candidatesNode.get(0);
+                            String fr = firstCandidate.path("finishReason").asText("");
+                            if (!fr.isEmpty()) lastFinishReason = fr;
                             String text = extractTextFromCandidate(firstCandidate);
                             if (text != null && !text.isEmpty()) {
                                 if (firstTokenMs < 0) {
@@ -298,7 +302,7 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
                                 if (onChunk != null) {
                                     onChunk.accept(text);
                                 }
-                            } else if (!emittedAny && "SAFETY".equalsIgnoreCase(firstCandidate.path("finishReason").asText(""))) {
+                            } else if (!emittedAny && "SAFETY".equalsIgnoreCase(fr)) {
                                 safetyBlocked = true;
                             }
                         }
@@ -306,8 +310,8 @@ public class GeminiAiMechanicProvider implements AiMechanicProvider {
 
                     String full = accumulated.toString().trim();
                     if (!full.isEmpty()) {
-                        log.info("[AI-{}] Gemini stream finished (model={}, ttft={}ms, total={}ms, chars={})",
-                                corrId, candidateModel, firstTokenMs, System.currentTimeMillis() - startMs, full.length());
+                        log.info("[AI-{}] Gemini stream finished (model={}, finish={}, ttft={}ms, total={}ms, chars={})",
+                                corrId, candidateModel, lastFinishReason, firstTokenMs, System.currentTimeMillis() - startMs, full.length());
                         return full;
                     }
                     if (safetyBlocked) {
