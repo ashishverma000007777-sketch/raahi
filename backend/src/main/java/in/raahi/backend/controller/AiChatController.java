@@ -112,9 +112,9 @@ public class AiChatController {
         return ApiResponse.ok(messages.stream().map(this::toMessageDto).collect(Collectors.toList()));
     }
 
-    @PostMapping("/sessions/{id}/messages")
-    public ApiResponse<MessageDto> sendMessage(@AuthenticationPrincipal AuthenticatedUser principal,
-                                                @PathVariable UUID id, @Valid @RequestBody SendMessageRequest req) {
+    private record PreparedChat(AiChatSession session, List<AiMechanicProvider.ChatTurn> turns) {}
+
+    private PreparedChat prepareTurnsAndSaveUserMessage(AuthenticatedUser principal, UUID id, SendMessageRequest req) {
         if (req.content == null || req.content.trim().isEmpty()) {
             throw ApiException.badRequest("EMPTY_MESSAGE", "Message content cannot be blank");
         }
@@ -130,14 +130,12 @@ public class AiChatController {
                     "Session message limit of " + MAX_SESSION_MESSAGES + " reached. Please start a new session.");
         }
 
-        // 1. Per-user requests-per-minute rate limiting
         String rpmKey = "ai:rpm:" + principal.userId();
         if (!rateLimiter.allow(rpmKey, MAX_RPM, Duration.ofMinutes(1))) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_RATE_LIMIT",
                     "Too many AI requests. Please slow down and try again in a minute.");
         }
 
-        // 2. Per-user daily quota
         String dailyKey = "ai:daily:" + principal.userId();
         if (!rateLimiter.allow(dailyKey, MAX_DAILY_QUOTA, Duration.ofDays(1))) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_DAILY_QUOTA_EXCEEDED",
@@ -151,13 +149,9 @@ public class AiChatController {
         messageRepository.save(userMessage);
 
         List<AiChatMessage> history = messageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId());
-        
-        // 3. Limit conversation context window to prevent massive prompt token costs
         if (history.size() > MAX_CONTEXT_TURNS) {
             history = history.subList(history.size() - MAX_CONTEXT_TURNS, history.size());
         }
-
-        // 4. Truncate long turns for older history context
         List<AiMechanicProvider.ChatTurn> turns = history.stream()
                 .map(m -> {
                     String text = m.getContent();
@@ -167,12 +161,37 @@ public class AiChatController {
                     return new AiMechanicProvider.ChatTurn(m.getRole() == AiChatMessage.Role.USER ? "user" : "assistant", text);
                 })
                 .collect(Collectors.toList());
+        return new PreparedChat(session, turns);
+    }
+
+    private MessageDto saveAssistantAndUpdateSession(AiChatSession session, String promptContent, String reply) {
+        AiChatMessage assistantMessage = new AiChatMessage();
+        assistantMessage.setSession(session);
+        assistantMessage.setRole(AiChatMessage.Role.ASSISTANT);
+        assistantMessage.setContent(reply);
+        messageRepository.save(assistantMessage);
+
+        session.setLastMessageAt(Instant.now());
+        if (session.getTitle() == null) {
+            session.setTitle(promptContent.length() > 60 ? promptContent.substring(0, 60) + "…" : promptContent);
+        }
+        sessionRepository.save(session);
+
+        MessageDto dto = toMessageDto(assistantMessage);
+        dto.unavailable = false;
+        return dto;
+    }
+
+    @PostMapping("/sessions/{id}/messages")
+    public ApiResponse<MessageDto> sendMessage(@AuthenticationPrincipal AuthenticatedUser principal,
+                                                @PathVariable UUID id, @Valid @RequestBody SendMessageRequest req) {
+        PreparedChat prepared = prepareTurnsAndSaveUserMessage(principal, id, req);
 
         String corrId = UUID.randomUUID().toString().substring(0, 8);
         long callStart = System.currentTimeMillis();
         String reply;
         try {
-            reply = aiMechanicProvider.complete(turns);
+            reply = aiMechanicProvider.complete(prepared.turns());
         } catch (AiMechanicProvider.AiUnavailableException e) {
             long duration = System.currentTimeMillis() - callStart;
             log.warn("[AI-{}] Provider call failed after {}ms: category={}, httpStatus={}",
@@ -206,21 +225,7 @@ public class AiChatController {
             throw new ApiException(status, code, e.getMessage());
         }
 
-        AiChatMessage assistantMessage = new AiChatMessage();
-        assistantMessage.setSession(session);
-        assistantMessage.setRole(AiChatMessage.Role.ASSISTANT);
-        assistantMessage.setContent(reply);
-        messageRepository.save(assistantMessage);
-
-        session.setLastMessageAt(Instant.now());
-        if (session.getTitle() == null) {
-            session.setTitle(req.content.length() > 60 ? req.content.substring(0, 60) + "…" : req.content);
-        }
-        sessionRepository.save(session);
-
-        MessageDto dto = toMessageDto(assistantMessage);
-        dto.unavailable = false;
-        return ApiResponse.ok(dto);
+        return ApiResponse.ok(saveAssistantAndUpdateSession(prepared.session(), req.content, reply));
     }
 
     /** SSE streaming endpoint — emits incremental text chunks immediately as Gemini generates them. */
@@ -230,54 +235,9 @@ public class AiChatController {
             @PathVariable UUID id,
             @Valid @RequestBody SendMessageRequest req
     ) {
-        if (req.content == null || req.content.trim().isEmpty()) {
-            throw ApiException.badRequest("EMPTY_MESSAGE", "Message content cannot be blank");
-        }
-        if (req.content.length() > 2000) {
-            throw ApiException.badRequest("MESSAGE_TOO_LONG", "Message content exceeds maximum allowed length of 2000 characters");
-        }
-
-        AiChatSession session = ownedSession(principal, id);
-
-        long messageCount = messageRepository.countBySessionId(session.getId());
-        if (messageCount >= MAX_SESSION_MESSAGES) {
-            throw ApiException.badRequest("SESSION_LIMIT_EXCEEDED",
-                    "Session message limit of " + MAX_SESSION_MESSAGES + " reached. Please start a new session.");
-        }
-
-        String rpmKey = "ai:rpm:" + principal.userId();
-        if (!rateLimiter.allow(rpmKey, MAX_RPM, Duration.ofMinutes(1))) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_RATE_LIMIT",
-                    "Too many AI requests. Please slow down and try again in a minute.");
-        }
-
-        String dailyKey = "ai:daily:" + principal.userId();
-        if (!rateLimiter.allow(dailyKey, MAX_DAILY_QUOTA, Duration.ofDays(1))) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_DAILY_QUOTA_EXCEEDED",
-                    "Daily AI Mechanic quota reached (" + MAX_DAILY_QUOTA + " requests/day). Please try again tomorrow.");
-        }
-
-        AiChatMessage userMessage = new AiChatMessage();
-        userMessage.setSession(session);
-        userMessage.setRole(AiChatMessage.Role.USER);
-        userMessage.setContent(req.content);
-        messageRepository.save(userMessage);
-
-        List<AiChatMessage> history = messageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId());
-        if (history.size() > MAX_CONTEXT_TURNS) {
-            history = history.subList(history.size() - MAX_CONTEXT_TURNS, history.size());
-        }
-        List<AiMechanicProvider.ChatTurn> turns = history.stream()
-                .map(m -> {
-                    String text = m.getContent();
-                    if (text != null && text.length() > MAX_TURN_LENGTH) {
-                        text = text.substring(0, MAX_TURN_LENGTH) + "… [truncated for context]";
-                    }
-                    return new AiMechanicProvider.ChatTurn(m.getRole() == AiChatMessage.Role.USER ? "user" : "assistant", text);
-                })
-                .collect(Collectors.toList());
-
-        final AiChatSession targetSession = session;
+        PreparedChat prepared = prepareTurnsAndSaveUserMessage(principal, id, req);
+        final AiChatSession targetSession = prepared.session();
+        final List<AiMechanicProvider.ChatTurn> turns = prepared.turns();
         final String promptContent = req.content;
 
         StreamingResponseBody body = outputStream -> {
@@ -290,22 +250,7 @@ public class AiChatController {
                         throw new java.io.UncheckedIOException(ioEx);
                     }
                 });
-
-                AiChatMessage assistantMessage = new AiChatMessage();
-                assistantMessage.setSession(targetSession);
-                assistantMessage.setRole(AiChatMessage.Role.ASSISTANT);
-                assistantMessage.setContent(fullReply);
-                messageRepository.save(assistantMessage);
-
-                targetSession.setLastMessageAt(Instant.now());
-                if (targetSession.getTitle() == null) {
-                    targetSession.setTitle(promptContent.length() > 60 ? promptContent.substring(0, 60) + "…" : promptContent);
-                }
-                sessionRepository.save(targetSession);
-
-                MessageDto dto = toMessageDto(assistantMessage);
-                dto.unavailable = false;
-                writeSseEvent(outputStream, "done", dto);
+                writeSseEvent(outputStream, "done", saveAssistantAndUpdateSession(targetSession, promptContent, fullReply));
             } catch (AiMechanicProvider.AiUnavailableException e) {
                 log.warn("[AI-STREAM] Provider failed: category={}, httpStatus={}", e.getCategory(), e.getHttpStatus());
                 try {

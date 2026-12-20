@@ -400,8 +400,8 @@ public class IntercityTripService {
             } else {
                 app.setStatus(ApplicationStatus.REJECTED);
             }
-            applicationRepository.save(app);
         }
+        applicationRepository.saveAll(allApps);
 
         // Notify selected driver
         notificationService.send(driver, "Trip Confirmed!", "You have been selected for the trip from " + trip.getPickupCity() + " to " + trip.getDestCity() + " (₹" + trip.getFare() + ").", null);
@@ -666,6 +666,12 @@ public class IntercityTripService {
 
     @Transactional
     public IntercityTripDto resolveDispute(UUID userId, UUID tripId, ResolveDisputeRequest req) {
+        User resolver = userRepository.findById(userId)
+                .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "User not found"));
+        if (resolver.getRole() != User.Role.ADMIN || resolver.getStatus() != User.Status.ACTIVE) {
+            throw ApiException.forbidden("FORBIDDEN", "Only active admins can resolve disputes");
+        }
+
         IntercityTrip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> ApiException.notFound("NOT_FOUND", "Intercity trip not found"));
 
@@ -673,7 +679,6 @@ public class IntercityTripService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TRIP_NOT_DISPUTED", "Trip is not currently disputed");
         }
 
-        User resolver = userRepository.findById(userId).orElse(null);
         trip.setDisputeResolution(req.resolution.trim());
         trip.setResolvedAt(Instant.now());
         trip.setResolvedBy(resolver);
@@ -904,7 +909,8 @@ public class IntercityTripService {
             data.put("destCity", trip.getDestCity());
             data.put("fare", String.valueOf(trip.getFare()));
 
-            IntercityTripDto dto = toDto(trip, trip.getAgent().getId());
+            // Never broadcast with the agent's viewerId (would stamp viewerRole="AGENT" on driver payloads).
+            IntercityTripDto dto = toDto(trip, null);
 
             for (User driver : onlineDrivers) {
                 try {

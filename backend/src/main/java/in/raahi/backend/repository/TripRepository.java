@@ -11,7 +11,7 @@ import java.util.UUID;
 
 public interface TripRepository extends JpaRepository<Trip, UUID> {
 
-    @Query("SELECT t FROM Trip t LEFT JOIN FETCH t.vehicle WHERE t.user.id = :userId ORDER BY t.createdAt DESC")
+    @Query("SELECT DISTINCT t FROM Trip t LEFT JOIN FETCH t.vehicle LEFT JOIN FETCH t.stops WHERE t.user.id = :userId ORDER BY t.createdAt DESC")
     List<Trip> findByUserIdOrderByCreatedAtDesc(@Param("userId") UUID userId);
 
     @Query("SELECT t FROM Trip t LEFT JOIN FETCH t.stops LEFT JOIN FETCH t.vehicle WHERE t.id = :id AND t.user.id = :userId")

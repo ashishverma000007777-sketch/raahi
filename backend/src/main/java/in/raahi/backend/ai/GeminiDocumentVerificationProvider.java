@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
@@ -52,13 +51,16 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
             @Value("${raahi.ai.gemini-model:" + GeminiAiMechanicProvider.DEFAULT_MODEL + "}") String model,
             @Value("${raahi.ai.gemini-api-version:" + GeminiAiMechanicProvider.DEFAULT_API_VERSION + "}") String apiVersion,
             @Value("${raahi.ai.gemini-endpoint:" + GeminiAiMechanicProvider.DEFAULT_ENDPOINT + "}") String endpoint,
-            @Value("${raahi.jwt.secret:raahi-aadhaar-default-salt}") String hashSalt
+            @Value("${raahi.ai.aadhaar-hash-salt:${raahi.jwt.secret:raahi-aadhaar-default-salt}}") String hashSalt
     ) {
         this.apiKey = apiKey;
         this.model = GeminiAiMechanicProvider.sanitizeModel(model);
         this.apiVersion = GeminiAiMechanicProvider.sanitizeApiVersion(apiVersion);
         this.endpoint = GeminiAiMechanicProvider.sanitizeEndpoint(endpoint);
         this.hashSalt = (hashSalt == null || hashSalt.isBlank()) ? "raahi-aadhaar-default-salt" : hashSalt;
+        if ("raahi-aadhaar-default-salt".equals(this.hashSalt)) {
+            log.warn("Using default Aadhaar hash salt — set raahi.ai.aadhaar-hash-salt (or RAAHI_JWT_SECRET) in non-dev environments.");
+        }
         this.restTemplate = null;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(8))
@@ -79,6 +81,9 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         this.apiVersion = GeminiAiMechanicProvider.sanitizeApiVersion(apiVersion);
         this.endpoint = GeminiAiMechanicProvider.sanitizeEndpoint(endpoint);
         this.hashSalt = (hashSalt == null || hashSalt.isBlank()) ? "raahi-aadhaar-default-salt" : hashSalt;
+        if ("raahi-aadhaar-default-salt".equals(this.hashSalt)) {
+            log.warn("Using default Aadhaar hash salt — set raahi.ai.aadhaar-hash-salt (or RAAHI_JWT_SECRET) in non-dev environments.");
+        }
         this.restTemplate = restTemplate;
         this.httpClient = null;
     }
@@ -481,15 +486,8 @@ public class GeminiDocumentVerificationProvider implements DocumentVerificationP
         if (response == null) return null;
         JsonNode candidates = response.path("candidates");
         if (!candidates.isArray() || candidates.isEmpty()) return null;
-        JsonNode parts = candidates.get(0).path("content").path("parts");
-        if (!parts.isArray() || parts.isEmpty()) return null;
-        StringBuilder sb = new StringBuilder();
-        for (JsonNode part : parts) {
-            if (part.hasNonNull("text")) {
-                sb.append(part.get("text").asText());
-            }
-        }
-        return sb.toString().trim();
+        String text = GeminiAiMechanicProvider.extractTextFromCandidate(candidates.get(0));
+        return text == null ? null : text.trim();
     }
 
     private static String stripJsonFences(String raw) {

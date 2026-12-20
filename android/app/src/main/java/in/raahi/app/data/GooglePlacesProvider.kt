@@ -47,21 +47,19 @@ sealed class GooglePlacesStatus {
  */
 @Singleton
 class GooglePlacesProvider @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    baseOkHttpClient: OkHttpClient,
 ) {
-    private val client = OkHttpClient.Builder()
+    // Share OkHttp connection pool without attaching Raahi's auth token to third-party requests.
+    private val client = baseOkHttpClient.newBuilder()
+        .apply { interceptors().clear() }
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
     // Dynamically resolved from strings.xml / Android context
     private val apiKey: String
-        get() = try {
-            val resId = context.resources.getIdentifier("google_maps_key", "string", context.packageName)
-            if (resId != 0) context.getString(resId) else ""
-        } catch (_: Exception) {
-            ""
-        }
+        get() = GoogleRoutesProvider.resolveMapsApiKey(context)
 
     private val packageName: String
         get() = context.packageName

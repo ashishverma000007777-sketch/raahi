@@ -160,6 +160,8 @@ class DrivingTrackingService : Service() {
     private var movingOriginAt: Long = 0L
     private var distanceSinceLastFix = 0f
     private var lastSyncAt = 0L
+    private var lastNotifUpdateAt = 0L
+    private var lastNotifDistanceM = -1L
     private var syncInProgress = false
     private var vehicleLockInProgress = false
     private var trackingPaused = false
@@ -280,7 +282,14 @@ class DrivingTrackingService : Service() {
     }
 
     private fun checkStationaryTimeoutInScope() {
-        if (stateMachine.state == AutoDriveState.AWAITING_USER_CONFIRMATION) {
+        val st = stateMachine.state
+        if (st != AutoDriveState.AWAITING_USER_CONFIRMATION &&
+            st != AutoDriveState.ACTIVE_DRIVE &&
+            st != AutoDriveState.STOPPED_PENDING_COMPLETION
+        ) {
+            return
+        }
+        if (st == AutoDriveState.AWAITING_USER_CONFIRMATION) {
             if (stateMachine.checkConfirmationTimeout()) {
                 Log.i("RaahiDriving", "Expired unanswered driving confirmation prompt")
             }
@@ -644,8 +653,7 @@ class DrivingTrackingService : Service() {
     }
 
     private fun hasLocationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        AutoDriveCoordinator.hasLocationPermission(this)
 
     @Suppress("MissingPermission")
     private fun beginLocationUpdates() {
@@ -825,7 +833,12 @@ class DrivingTrackingService : Service() {
                     val total = prefs.getLong("confirmed_distance_m", 0L) + wholeMeters
                     prefs.edit().putLong("confirmed_distance_m", total).apply()
                     distanceSinceLastFix -= wholeMeters
-                    updateForegroundNotification()
+                    // Throttle foreground notification rebuilds (max once per 100m or 5s) instead of every 50m.
+                    if (lastNotifDistanceM < 0L || (total - lastNotifDistanceM) >= 100L || (now - lastNotifUpdateAt) >= 5_000L) {
+                        lastNotifDistanceM = total
+                        lastNotifUpdateAt = now
+                        updateForegroundNotification()
+                    }
                     sendBroadcast(
                         Intent(EVENT_DISTANCE_UPDATED)
                             .setPackage(packageName)

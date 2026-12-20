@@ -1,9 +1,6 @@
 package `in`.raahi.app.network
 
-import com.google.gson.Gson
 import retrofit2.HttpException
-
-private val errorGson = Gson()
 
 /**
  * Runs [block], returning its data on success. On failure:

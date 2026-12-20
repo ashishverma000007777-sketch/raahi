@@ -28,7 +28,7 @@ public interface JobCancellationCompensationRepository extends JpaRepository<Job
     @Query("SELECT COUNT(c) FROM JobCancellationCompensation c WHERE c.helper.id = :helperId AND c.createdAt > :since AND c.status IN ('AUTO_APPROVED', 'ADMIN_APPROVED', 'ELIGIBLE_PENDING_REVIEW')")
     long countRecentClaimsByHelper(@Param("helperId") UUID helperId, @Param("since") Instant since);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE JobCancellationCompensation c SET c.status = :newStatus, c.approvedAmount = :approvedAmount, c.reviewedBy = :admin, c.reviewedAt = :reviewedAt, c.reviewNotes = :notes, c.updatedAt = :now WHERE c.id = :id AND c.status = in.raahi.backend.entity.JobCancellationCompensation.CompensationStatus.ELIGIBLE_PENDING_REVIEW")
     int transitionPendingStatus(
             @Param("id") UUID id,

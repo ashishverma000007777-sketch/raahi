@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
 
 @RestController
 public class HelperController {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(HelperController.class);
 
     private static final long MAX_DOC_BYTES = 8 * 1024 * 1024; // 8MB per image
 
@@ -190,22 +191,22 @@ public class HelperController {
             throw ApiException.badRequest("PHONE_NOT_VERIFIED", "Phone must be verified before submitting helper application");
         }
 
-        if (applicationRepository.findByUserId(user.getId())
-                .filter(a -> a.getStatus() == HelperApplication.Status.PENDING).isPresent()) {
-            throw ApiException.conflict("APPLICATION_PENDING", "You already have an application under review");
-        }
-
-        applicationRepository.findByUserId(user.getId()).ifPresent(a -> {
-            if (a.getStatus() == HelperApplication.Status.APPROVED) {
+        java.util.Optional<HelperApplication> existingOpt = applicationRepository.findByUserId(user.getId());
+        if (existingOpt.isPresent()) {
+            HelperApplication existing = existingOpt.get();
+            if (existing.getStatus() == HelperApplication.Status.PENDING) {
+                throw ApiException.conflict("APPLICATION_PENDING", "You already have an application under review");
+            }
+            if (existing.getStatus() == HelperApplication.Status.APPROVED) {
                 throw ApiException.conflict("ALREADY_APPROVED", "You are already an approved helper");
             }
-            if (a.getStatus() == HelperApplication.Status.SUSPENDED) {
+            if (existing.getStatus() == HelperApplication.Status.SUSPENDED) {
                 throw ApiException.forbidden("HELPER_SUSPENDED", "Your helper account is suspended. Contact support.");
             }
-        });
+        }
         String normServices = validateOnboarding(experienceYears, serviceArea, services, vehicleType, vehicleBrand,
                 vehicleModel, vehicleReg, serviceRadiusKm, payoutUpi, payoutBankAcct, payoutIfsc, payoutHolder);
-        HelperApplication application = applicationRepository.findByUserId(user.getId()).orElseGet(HelperApplication::new);
+        HelperApplication application = existingOpt.orElseGet(HelperApplication::new);
         application.setUser(user);
         application.setEmail(email);
         application.setExperienceYears(experienceYears);
@@ -278,15 +279,7 @@ public class HelperController {
             throw ApiException.forbidden("FORBIDDEN", "Not authorized to view this document");
         }
 
-        String docTypeName = doc.getDocType() != null ? doc.getDocType().name().toLowerCase() : "document";
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(doc.getContentType()))
-                .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate, max-age=0")
-                .header(HttpHeaders.PRAGMA, "no-cache")
-                .header("X-Content-Type-Options", "nosniff")
-                .header("Content-Security-Policy", "default-src 'none'")
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + docTypeName + "_" + doc.getId() + "\"")
-                .body(doc.getContent());
+        return buildDocumentResponse(doc);
     }
 
     // Admin-specific document viewing endpoint with database-backed admin verification
@@ -302,6 +295,10 @@ public class HelperController {
         VerificationDocument doc = documentRepository.findById(docId)
                 .orElseThrow(() -> ApiException.notFound("DOC_NOT_FOUND", "Document not found"));
 
+        return buildDocumentResponse(doc);
+    }
+
+    private ResponseEntity<byte[]> buildDocumentResponse(VerificationDocument doc) {
         String docTypeName = doc.getDocType() != null ? doc.getDocType().name().toLowerCase() : "document";
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(doc.getContentType()))
@@ -355,8 +352,8 @@ public class HelperController {
             throw ApiException.badRequest("DOCUMENTS_INCOMPLETE", "Both Aadhaar front and back documents are required");
         }
 
-        boolean hasSuspiciousDoc = (application.getAadhaarFront() != null && application.getAadhaarFront().getAiStatus() == VerificationDocument.AiStatus.SUSPICIOUS)
-                || (application.getAadhaarBack() != null && application.getAadhaarBack().getAiStatus() == VerificationDocument.AiStatus.SUSPICIOUS);
+        boolean hasSuspiciousDoc = (application.getAadhaarFront().getAiStatus() == VerificationDocument.AiStatus.SUSPICIOUS)
+                || (application.getAadhaarBack().getAiStatus() == VerificationDocument.AiStatus.SUSPICIOUS);
         if (hasSuspiciousDoc) {
             throw ApiException.badRequest("UNRESOLVED_DOCUMENT_RISK", "Application has high-risk document tampering signals and cannot be approved");
         }
@@ -627,9 +624,7 @@ public class HelperController {
             DocumentVerificationProvider.VerificationResult result
     ) {
         try {
-            String imgHash = in.raahi.backend.ai.GeminiDocumentVerificationProvider.sha256Hex(
-                    java.util.Base64.getEncoder().encodeToString(bytes)
-            );
+            String imgHash = sha256BytesHex(bytes);
             long exp = Instant.now().plusSeconds(1800).toEpochMilli();
             String aadhaarHash = result.aadhaarHash() == null ? "" : result.aadhaarHash();
             String aiStatus = result.aiStatus() == null ? "LIKELY_UNMODIFIED" : result.aiStatus().name();
@@ -655,9 +650,7 @@ public class HelperController {
             if (parts.length != 7) return null;
             if (!user.getId().toString().equals(parts[0])) return null;
             if (!docType.name().equals(parts[1])) return null;
-            String expectedImgHash = in.raahi.backend.ai.GeminiDocumentVerificationProvider.sha256Hex(
-                    java.util.Base64.getEncoder().encodeToString(bytes)
-            );
+            String expectedImgHash = sha256BytesHex(bytes);
             if (!java.security.MessageDigest.isEqual(
                     expectedImgHash.getBytes(java.nio.charset.StandardCharsets.UTF_8),
                     parts[2].getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
@@ -682,16 +675,22 @@ public class HelperController {
         }
     }
 
+    private static String sha256BytesHex(byte[] bytes) throws Exception {
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+        return java.util.HexFormat.of().formatHex(digest);
+    }
+
     private String hmacSha256Hex(String payload) throws Exception {
         String key = (previewSigningSecret == null || previewSigningSecret.isBlank())
                 ? "raahi-preview-default-secret"
                 : previewSigningSecret;
+        if ("raahi-preview-default-secret".equals(key)) {
+            log.warn("Using default helper preview signing secret — configure a strong secret outside dev.");
+        }
         javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
         mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
         byte[] raw = mac.doFinal(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        StringBuilder sb = new StringBuilder(raw.length * 2);
-        for (byte b : raw) sb.append(String.format("%02x", b));
-        return sb.toString();
+        return java.util.HexFormat.of().formatHex(raw);
     }
 
     private String detectAndValidateMimeType(VerificationDocument.DocType type, byte[] bytes) {

@@ -18,11 +18,11 @@ public interface HighwayAlertRepository extends JpaRepository<HighwayAlert, UUID
     @Query("select a from HighwayAlert a join fetch a.user where a.id = :id")
     Optional<HighwayAlert> findByIdWithUser(@Param("id") UUID id);
 
-    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update HighwayAlert a set a.upvotes = a.upvotes + 1 where a.id = :id")
     int incrementUpvotes(@Param("id") UUID id);
 
-    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update HighwayAlert a set a.downvotes = a.downvotes + 1 where a.id = :id")
     int incrementDownvotes(@Param("id") UUID id);
 }

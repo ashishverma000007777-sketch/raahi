@@ -838,11 +838,20 @@ class IntercityTripServiceTest {
         assertEquals("DISPUTED", dispDto.status);
         assertEquals("Vehicle breakdown on highway", dispDto.disputeReason);
 
-        // 2. Resolve dispute
+        // 2. Non-admin cannot resolve dispute
         ResolveDisputeRequest rReq = new ResolveDisputeRequest();
         rReq.resolution = "Driver completed journey with alternate car";
         rReq.action = "RESOLVE_AND_COMPLETE";
-        IntercityTripDto resDto = service.resolveDispute(agent.getId(), trip.getId(), rReq);
+        ApiException forbidden = assertThrows(ApiException.class, () -> service.resolveDispute(agent.getId(), trip.getId(), rReq));
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, forbidden.status);
+
+        // 3. Active admin resolves dispute
+        User admin = new User();
+        admin.setId(UUID.randomUUID());
+        admin.setRole(User.Role.ADMIN);
+        admin.setStatus(User.Status.ACTIVE);
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        IntercityTripDto resDto = service.resolveDispute(admin.getId(), trip.getId(), rReq);
         assertEquals("COMPLETED", resDto.status);
         assertEquals("Driver completed journey with alternate car", resDto.disputeResolution);
     }

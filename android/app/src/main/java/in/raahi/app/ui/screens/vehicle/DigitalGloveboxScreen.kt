@@ -1,7 +1,8 @@
 package `in`.raahi.app.ui.screens.vehicle
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -210,9 +211,9 @@ private fun GloveboxDocCard(
         GloveboxDocType.PUC -> Icons.Outlined.Eco
         GloveboxDocType.DRIVING_LICENSE -> Icons.Outlined.Badge
     }
-    val bitmap = remember(doc.photoPath) {
-        doc.photoPath?.takeIf { File(it).exists() }?.let { path ->
-            runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = doc.photoPath) {
+        value = withContext(Dispatchers.IO) {
+            doc.photoPath?.let { DigitalGloveboxStore.decodeSampledBitmap(it, maxSide = 800) }
         }
     }
 
@@ -280,9 +281,10 @@ private fun GloveboxDocCard(
                 }
             }
 
-            if (bitmap != null) {
+            val previewBitmap = bitmap
+            if (previewBitmap != null) {
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = previewBitmap.asImageBitmap(),
                     contentDescription = doc.type.label,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -479,9 +481,9 @@ private fun FullScreenDocViewer(
     doc: GloveboxDocument,
     onDismiss: () -> Unit,
 ) {
-    val bitmap = remember(doc.photoPath) {
-        doc.photoPath?.takeIf { File(it).exists() }?.let { path ->
-            runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = doc.photoPath) {
+        value = withContext(Dispatchers.IO) {
+            doc.photoPath?.let { DigitalGloveboxStore.decodeSampledBitmap(it, maxSide = 1600) }
         }
     }
     Dialog(
@@ -493,9 +495,10 @@ private fun FullScreenDocViewer(
                 .fillMaxSize()
                 .background(Color.Black),
         ) {
-            if (bitmap != null) {
+            val previewBitmap = bitmap
+            if (previewBitmap != null) {
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = previewBitmap.asImageBitmap(),
                     contentDescription = doc.type.label,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().padding(16.dp),

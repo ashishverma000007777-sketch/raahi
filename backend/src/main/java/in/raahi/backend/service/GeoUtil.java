@@ -13,4 +13,9 @@ public final class GeoUtil {
                 * Math.sin(dLng / 2) * Math.sin(dLng / 2);
         return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
+
+    /** Haversine distance in kilometres. */
+    public static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
+        return distanceMeters(lat1, lng1, lat2, lng2) / 1000.0;
+    }
 }

@@ -44,11 +44,11 @@ class AiMechanicViewModel @Inject constructor(
     fun start() {
         _state.update { it.copy(loading = it.sessionId == null && it.messages.isEmpty(), error = null) }
         viewModelScope.launch {
-            // Load vehicle context if available
+            // Load vehicle context if available (single cached lookup — avoid redundant fallback call)
             runCatching {
                 val vehicles = vehicleRepository.allVehicles()
                 val activeId = vehicleRepository.getActiveVehicleId()
-                vehicles.firstOrNull { it.id == activeId } ?: vehicles.firstOrNull() ?: vehicleRepository.myVehicle()
+                vehicles.firstOrNull { it.id == activeId } ?: vehicles.firstOrNull()
             }.onSuccess { vehicle ->
                 _state.update { it.copy(activeVehicle = vehicle) }
             }

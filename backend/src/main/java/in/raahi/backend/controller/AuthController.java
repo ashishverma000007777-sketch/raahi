@@ -72,7 +72,8 @@ public class AuthController {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Too many verification attempts from this IP. Please wait.");
         }
 
-        String verifyKey = "auth:verify:" + (req.idToken.length() > 32 ? req.idToken.substring(0, 32) : req.idToken);
+        // Hash the full token so distinct Firebase JWTs (which share identical Base64 headers) get distinct buckets.
+        String verifyKey = "auth:verify:" + sha256Hex(req.idToken);
         if (!rateLimiter.allow(verifyKey, 10, Duration.ofMinutes(1))) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Too many verification attempts. Please wait.");
         }
@@ -320,7 +321,11 @@ public class AuthController {
         }
         if (req.role != null && !req.role.isBlank()) {
             String cleanRole = req.role.trim().toUpperCase();
-            if (user.getRole() != User.Role.ADMIN) {
+            // Do not allow ADMIN/HELPER/MECHANIC accounts to self-mutate their role via profile edit
+            // (prevents helpers/mechanics from dodging commissions or suspensions).
+            if (user.getRole() != User.Role.ADMIN
+                    && user.getRole() != User.Role.HELPER
+                    && user.getRole() != User.Role.MECHANIC) {
                 if ("VEHICLE_OWNER".equals(cleanRole) || "OWNER".equals(cleanRole)) {
                     user.setRole(User.Role.VEHICLE_OWNER);
                 } else if ("DRIVER".equals(cleanRole)) {
@@ -338,6 +343,16 @@ public class AuthController {
 
         userRepository.save(user);
         return ApiResponse.ok(toDto(user));
+    }
+
+    private static String sha256Hex(String input) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     @PutMapping("/location")

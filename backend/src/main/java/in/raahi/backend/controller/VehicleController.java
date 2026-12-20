@@ -22,7 +22,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -76,6 +75,7 @@ public class VehicleController {
     }
 
     @GetMapping("/me")
+    @Transactional(readOnly = true)
     public ApiResponse<VehicleDto> getMine(@AuthenticationPrincipal AuthenticatedUser principal) {
         Vehicle v = requireVehicle(principal);
         return ApiResponse.ok(toDto(v));
@@ -188,12 +188,14 @@ public class VehicleController {
     }
 
     @GetMapping("/me/health")
+    @Transactional(readOnly = true)
     public ApiResponse<CarHealthDto> health(@AuthenticationPrincipal AuthenticatedUser principal) {
         Vehicle v = requireVehicle(principal);
         return ApiResponse.ok(carHealthService.compute(v, v.getUser()));
     }
 
     @GetMapping("/me/service-records")
+    @Transactional(readOnly = true)
     public ApiResponse<List<ServiceRecordDto>> serviceRecords(@AuthenticationPrincipal AuthenticatedUser principal) {
         Vehicle v = requireVehicle(principal);
         List<ServiceRecordDto> dtos = serviceRecordRepository.findByVehicleIdOrderByServiceDateDesc(v.getId())
@@ -224,11 +226,12 @@ public class VehicleController {
         record.setPartsReplaced(blankToNull(req.partsReplaced));
         record = serviceRecordRepository.save(record);
 
+        boolean vehicleDirty = false;
         if (OdometerRules.advances(v.getOdometerKm(), req.odometerKm)) {
             v.setOdometerKm(req.odometerKm);
             v.setOdometerUpdatedAt(Instant.now());
             v.setUpdatedAt(Instant.now());
-            vehicleRepository.save(v);
+            vehicleDirty = true;
 
             VehicleOdometerLog log = new VehicleOdometerLog();
             log.setVehicle(v);
@@ -242,8 +245,11 @@ public class VehicleController {
             if (v.getLastServiceDate() == null || !record.getServiceDate().isBefore(v.getLastServiceDate())) {
                 v.setLastServiceDate(record.getServiceDate());
                 v.setLastServiceOdometerKm(record.getOdometerKm());
-                vehicleRepository.save(v);
+                vehicleDirty = true;
             }
+        }
+        if (vehicleDirty) {
+            vehicleRepository.save(v);
         }
 
         return ApiResponse.ok(toDto(record));
@@ -265,6 +271,7 @@ public class VehicleController {
     }
 
     @GetMapping("/me/drives")
+    @Transactional(readOnly = true)
     public ApiResponse<List<VehicleDriveLogDto>> listDrives(@AuthenticationPrincipal AuthenticatedUser principal) {
         if (driveLogRepository == null) return ApiResponse.ok(List.of());
         Vehicle v = vehicleRepository.findByUserId(principal.userId()).orElse(null);

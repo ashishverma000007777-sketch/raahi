@@ -17,29 +17,57 @@ class VehicleRepository @Inject constructor(
     private val prefs = context.getSharedPreferences("raahi_vehicles_store", Context.MODE_PRIVATE)
     private val gson = Gson()
 
-    /** null means the user hasn't completed "Set up your car" yet — a real, expected state
-     * (backend 404 VEHICLE_NOT_FOUND), not an error. */
-    suspend fun myVehicle(): VehicleDto? = apiCallOrNullOn404 { api.myVehicle() }
+    @Volatile private var cachedMyVehicle: VehicleDto? = null
+    @Volatile private var cachedMyVehicleAtMs: Long = 0L
+    private val VEHICLE_CACHE_TTL_MS = 30_000L
 
-    suspend fun upsertVehicle(req: UpsertVehicleRequest): VehicleDto = apiCall { api.upsertVehicle(req) }
+    fun invalidateVehicleCache() {
+        cachedMyVehicleAtMs = 0L
+    }
+
+    /** null means the user hasn't completed "Set up your car" yet — a real, expected state
+     * (backend 404 VEHICLE_NOT_FOUND), not an error. Cached briefly in memory to avoid
+     * redundant back-to-back calls across Home/Splash/AI/Trip screens. */
+    suspend fun myVehicle(forceRefresh: Boolean = false): VehicleDto? {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && cachedMyVehicleAtMs > 0L && (now - cachedMyVehicleAtMs) < VEHICLE_CACHE_TTL_MS) {
+            return cachedMyVehicle
+        }
+        val fetched = apiCallOrNullOn404 { api.myVehicle() }
+        cachedMyVehicle = fetched
+        cachedMyVehicleAtMs = System.currentTimeMillis()
+        return fetched
+    }
+
+    suspend fun upsertVehicle(req: UpsertVehicleRequest): VehicleDto =
+        apiCall { api.upsertVehicle(req) }.also {
+            cachedMyVehicle = it
+            cachedMyVehicleAtMs = System.currentTimeMillis()
+        }
 
     suspend fun updateOdometer(odometerKm: Int): VehicleDto =
-        apiCall { api.updateOdometer(UpdateOdometerRequest(odometerKm)) }
+        apiCall { api.updateOdometer(UpdateOdometerRequest(odometerKm)) }.also {
+            cachedMyVehicle = it
+            cachedMyVehicleAtMs = System.currentTimeMillis()
+        }
 
     suspend fun carHealth(): CarHealthDto = apiCall { api.carHealth() }
 
     suspend fun serviceRecords(): List<ServiceRecordDto> = apiCall { api.serviceRecords() }
 
     suspend fun addServiceRecord(req: CreateServiceRecordRequest): ServiceRecordDto =
-        apiCall { api.addServiceRecord(req) }
+        apiCall { api.addServiceRecord(req) }.also { invalidateVehicleCache() }
 
     suspend fun updateBluetoothDevice(deviceName: String?, deviceAddress: String?): VehicleDto =
-        apiCall { api.updateBluetoothDevice(BluetoothDeviceRequest(deviceName, deviceAddress)) }
+        apiCall { api.updateBluetoothDevice(BluetoothDeviceRequest(deviceName, deviceAddress)) }.also {
+            cachedMyVehicle = it
+            cachedMyVehicleAtMs = System.currentTimeMillis()
+        }
 
     suspend fun vehicleDrives(): List<VehicleDriveLogDto> = apiCall { api.vehicleDrives() }
 
     suspend fun recordVehicleDrive(req: RecordVehicleDriveRequest): VehicleDriveLogDto =
-        apiCall { api.recordVehicleDrive(req) }
+        apiCall { api.recordVehicleDrive(req) }.also { invalidateVehicleCache() }
 
     fun updateCachedActiveOdometerLocally(newOdometerKm: Int) {
         val list = getSavedVehicles().toMutableList()
@@ -47,6 +75,9 @@ class VehicleRepository @Inject constructor(
         val idx = list.indexOfFirst { it.id == activeId }.takeIf { it >= 0 } ?: if (list.isNotEmpty()) 0 else -1
         if (idx >= 0 && newOdometerKm > list[idx].odometerKm) {
             list[idx] = list[idx].copy(odometerKm = newOdometerKm)
+            if (cachedMyVehicle?.id == list[idx].id) {
+                cachedMyVehicle = list[idx]
+            }
             saveVehiclesToPrefs(list)
         }
     }

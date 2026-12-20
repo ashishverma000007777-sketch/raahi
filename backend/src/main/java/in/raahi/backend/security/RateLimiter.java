@@ -24,10 +24,12 @@ public class RateLimiter {
     // Fallback in-memory rate limiter when Redis is down or unconfigured
     private static class WindowCounter {
         final long windowStartEpochMs;
+        final long windowEndEpochMs;
         final AtomicInteger count;
 
-        WindowCounter(long windowStartEpochMs) {
+        WindowCounter(long windowStartEpochMs, long windowMs) {
             this.windowStartEpochMs = windowStartEpochMs;
+            this.windowEndEpochMs = windowStartEpochMs + windowMs;
             this.count = new AtomicInteger(1);
         }
     }
@@ -99,14 +101,14 @@ public class RateLimiter {
         long now = System.currentTimeMillis();
         long windowMs = Math.max(1000, window.toMillis());
 
-        // Simple cleanup if store grows excessively
+        // Evict only entries whose own window has expired (so a 1-min call never wipes 24h quotas).
         if (fallbackStore.size() > 10000) {
-            fallbackStore.entrySet().removeIf(e -> now - e.getValue().windowStartEpochMs > windowMs * 2);
+            fallbackStore.entrySet().removeIf(e -> now > e.getValue().windowEndEpochMs);
         }
 
         WindowCounter counter = fallbackStore.compute(key, (k, existing) -> {
-            if (existing == null || (now - existing.windowStartEpochMs) > windowMs) {
-                return new WindowCounter(now);
+            if (existing == null || now > existing.windowEndEpochMs) {
+                return new WindowCounter(now, windowMs);
             }
             existing.count.incrementAndGet();
             return existing;

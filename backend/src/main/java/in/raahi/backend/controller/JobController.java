@@ -170,11 +170,12 @@ public class JobController {
         job = jobRepository.saveAndFlush(job);
 
         history.record(job, null, Job.Status.PENDING, requester.getId(), "REQUESTER", null, req.lat, req.lng, "request created");
-        JobDto dto = toDto(job, principal.userId(), null, null);
+        JobDto dto = toDto(job, principal.userId(), null, null, false);
 
         if (mechanicProfileRepository != null) {
             try {
                 List<MechanicProfile> nearby = mechanicProfileRepository.findNearby(req.lat, req.lng, 25.0);
+                dto.nearbyHelperCount = nearby.size();
                 for (MechanicProfile mp : nearby) {
                     if (mp.getUser() != null && !mp.getUser().getId().equals(requester.getId())) {
                         sessionRegistry.sendToUser(mp.getUser().getId(), "job:new_request", dto);
@@ -605,7 +606,6 @@ public class JobController {
                 push(job, job.getRequester(), "Help request closed", "Helper reported: " + reasonCode);
             } else {
                 // The helper backed out: re-open the request for other helpers so customer is not stranded
-                User dropped = job.getHelper();
                 job.setHelper(null);
                 job.setEnRouteAt(null);
                 job.setOtpAttempts(0);
@@ -730,11 +730,17 @@ public class JobController {
                 .map(u -> u.getRole() == User.Role.ADMIN && u.getStatus() == User.Status.ACTIVE).orElse(false);
     }
 
+    private static final java.security.SecureRandom OTP_RNG = new java.security.SecureRandom();
+
     private static String randomOtp() {
-        return String.valueOf(ThreadLocalRandom.current().nextInt(100000, 1000000));
+        return String.valueOf(100000 + OTP_RNG.nextInt(900000));
     }
 
     private JobDto toDto(Job j, UUID viewerId, Double distanceKm, Double commission) {
+        return toDto(j, viewerId, distanceKm, commission, true);
+    }
+
+    private JobDto toDto(Job j, UUID viewerId, Double distanceKm, Double commission, boolean lookupNearbyCount) {
         JobDto dto = new JobDto();
         dto.id = j.getId().toString();
         dto.status = (j.getStatus() == Job.Status.PENDING && j.getExpiresAt() != null && j.getExpiresAt().isBefore(Instant.now()))
@@ -796,7 +802,7 @@ public class JobController {
                 });
             } catch (Exception ignored) {}
         }
-        if (j.getReqLat() != null && j.getReqLng() != null && mechanicProfileRepository != null) {
+        if (lookupNearbyCount && j.getReqLat() != null && j.getReqLng() != null && mechanicProfileRepository != null) {
             try {
                 dto.nearbyHelperCount = mechanicProfileRepository.findNearby(j.getReqLat(), j.getReqLng(), 25.0).size();
             } catch (Exception ignored) {}

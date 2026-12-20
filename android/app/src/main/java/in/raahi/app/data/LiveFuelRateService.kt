@@ -30,8 +30,11 @@ import javax.inject.Singleton
 @Singleton
 class LiveFuelRateService @Inject constructor(
     @ApplicationContext private val context: Context,
+    baseOkHttpClient: OkHttpClient,
 ) {
-    private val httpClient = OkHttpClient.Builder()
+    // Share OkHttp connection pool without attaching Raahi's auth token to third-party requests.
+    private val httpClient = baseOkHttpClient.newBuilder()
+        .apply { interceptors().clear() }
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .build()

@@ -40,19 +40,11 @@ sealed class GoogleRoutesStatus {
 class GoogleRoutesProvider(
     private val context: Context
 ) {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
+    private val client = sharedClient
 
     // Dynamically resolved from strings.xml / Android context
     private val apiKey: String
-        get() = try {
-            val resId = context.resources.getIdentifier("google_maps_key", "string", context.packageName)
-            if (resId != 0) context.getString(resId) else ""
-        } catch (_: Exception) {
-            ""
-        }
+        get() = resolveMapsApiKey(context)
     private val packageName: String
         get() = context.packageName
 
@@ -207,6 +199,21 @@ class GoogleRoutesProvider(
     }
 
     companion object {
+        // Shared connection pool across all GoogleRoutesProvider callers instead of creating a new pool per screen.
+        private val sharedClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .build()
+        }
+
+        internal fun resolveMapsApiKey(context: Context): String = try {
+            val resId = context.resources.getIdentifier("google_maps_key", "string", context.packageName)
+            if (resId != 0) context.getString(resId) else ""
+        } catch (_: Exception) {
+            ""
+        }
+
         fun assignRouteLabels(routes: List<GoogleRouteData>): List<GoogleRouteData> {
             if (routes.isEmpty()) return emptyList()
             if (routes.size == 1) {

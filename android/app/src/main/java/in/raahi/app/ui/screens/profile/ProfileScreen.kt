@@ -505,7 +505,11 @@ private fun CarHealthTab(
     }
 
     if (showOdometerDialog) {
-        OdometerUpdateDialog(odometerError, onDismiss = { showOdometerDialog = false; onClearOdometerError() }, onSave = { km -> onUpdateOdometer(km) { showOdometerDialog = false } })
+        `in`.raahi.app.ui.screens.vehicle.OdometerUpdateDialog(
+            errorMessage = odometerError,
+            onDismiss = { showOdometerDialog = false; onClearOdometerError() },
+            onSave = { km -> onUpdateOdometer(km) { showOdometerDialog = false } },
+        )
     }
 }
 
@@ -778,47 +782,6 @@ private fun MaintenanceList(items: List<MaintenanceItemDto>) {
                     Box(Modifier.background(color.copy(alpha = 0.18f), RaahiShapePill).padding(horizontal = 8.dp, vertical = 4.dp)) {
                         Text("URGENT", color = color, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OdometerUpdateDialog(error: String?, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
-    var value by remember { mutableStateOf("") }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .shadow(elevation = 4.dp, shape = RaahiCardShape)
-                .background(RaahiBg2, RaahiCardShape)
-                .border(1.dp, RaahiBorderSoft, RaahiCardShape)
-                .padding(20.dp)
-        ) {
-            Text("Update odometer", color = RaahiText, fontWeight = FontWeight.Bold, fontSize = 16.sp, fontFamily = RaahiDisplayFont)
-            Spacer(Modifier.height(14.dp))
-            OutlinedTextField(
-                value = value, onValueChange = { value = it.filter { c -> c.isDigit() } },
-                placeholder = { Text("Current odometer (km)", color = RaahiTextDim) }, singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = RaahiText, unfocusedTextColor = RaahiText,
-                    focusedContainerColor = RaahiGlassStrong, unfocusedContainerColor = RaahiGlassStrong,
-                    focusedBorderColor = RaahiOrange, unfocusedBorderColor = RaahiBorderSoft, cursorColor = RaahiOrange,
-                ),
-            )
-            if (error != null) { Spacer(Modifier.height(8.dp)); Text(error, color = RaahiRed, fontSize = 12.sp) }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel", color = RaahiTextDim) }
-                Button(
-                    onClick = { value.toIntOrNull()?.let(onSave) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = RaahiOrange),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1249,28 +1212,6 @@ private fun GroupedMenuItem(icon: androidx.compose.ui.graphics.vector.ImageVecto
         Spacer(Modifier.width(12.dp))
         Text(title, color = RaahiText, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
         Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = RaahiTextFaint, modifier = Modifier.size(16.dp))
-    }
-}
-
-@Composable
-private fun ProfileMenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, onClick: (() -> Unit)? = null) {
-    RowCard(modifier = Modifier.padding(horizontal = 16.dp), onClick = onClick) {
-        IconBadge(icon, RaahiOrange, 34.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(title, color = RaahiText, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = RaahiTextFaint, modifier = Modifier.size(16.dp))
-    }
-}
-
-@Composable
-private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String) {
-    RowCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-        IconBadge(icon, RaahiTextDim, 34.dp)
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(label, color = RaahiTextFaint, fontSize = 10.5.sp)
-            Text(value, color = RaahiText, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-        }
     }
 }
 

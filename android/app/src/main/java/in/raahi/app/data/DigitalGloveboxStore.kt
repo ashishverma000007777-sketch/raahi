@@ -120,19 +120,48 @@ object DigitalGloveboxStore {
         return runCatching {
             val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
             val dest = File(dir, "${type.name.lowercase()}.jpg")
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { input ->
-                val bmp = BitmapFactory.decodeStream(input)
-                if (bmp != null) {
-                    saveScaledBitmap(bmp, dest)
-                    bmp.recycle()
-                } else {
-                    context.contentResolver.openInputStream(uri)?.use { raw ->
-                        FileOutputStream(dest).use { out -> raw.copyTo(out) }
-                    }
-                }
-            } ?: return null
+                BitmapFactory.decodeStream(input, null, bounds)
+            }
+            val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 1600)
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val bmp = context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, decodeOpts)
+            }
+            if (bmp != null) {
+                saveScaledBitmap(bmp, dest)
+                bmp.recycle()
+            } else {
+                context.contentResolver.openInputStream(uri)?.use { raw ->
+                    FileOutputStream(dest).use { out -> raw.copyTo(out) }
+                } ?: return null
+            }
             if (dest.exists() && dest.length() > 0L) dest.absolutePath else null
         }.getOrNull()
+    }
+
+    /** Downsampled off-thread decode helper so Glovebox previews never stall the UI thread or OOM. */
+    fun decodeSampledBitmap(path: String, maxSide: Int = 900): Bitmap? {
+        val file = File(path)
+        if (!file.exists()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxSide)
+        }
+        return runCatching { BitmapFactory.decodeFile(path, opts) }.getOrNull()
+    }
+
+    private fun calculateInSampleSize(width: Int, height: Int, maxSide: Int): Int {
+        var sample = 1
+        val largest = maxOf(width, height)
+        if (largest > maxSide && maxSide > 0) {
+            while ((largest / (sample * 2)) >= maxSide) {
+                sample *= 2
+            }
+        }
+        return sample
     }
 
     fun saveBitmapPhoto(context: Context, type: GloveboxDocType, bitmap: Bitmap): String? {
